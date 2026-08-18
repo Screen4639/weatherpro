@@ -304,6 +304,7 @@ public:
    void SelectNearestRadarSite(double                          latitude,
                                double                          longitude,
                                std::optional<types::RadarType> type);
+   [[nodiscard]] bool RadarSiteLayerWantsMouseCapture() const;
    void SetRadarSite(const std::string& radarSite,
                      bool               checkProductAvailability = false);
    [[nodiscard]] QPointF EraseCursorWidgetPosition() const;
@@ -1737,16 +1738,20 @@ void MapWidgetImpl::AddLayer(types::LayerType        type,
                  this,
                  [this](const std::string& id)
                  {
+                    auto selectedRadarSite = widget_->GetRadarSite();
+                    if (selectedRadarSite != nullptr &&
+                        selectedRadarSite->id() == id)
+                    {
+                       // Re-clicking the active site's own marker is a
+                       // no-op. Use RadarSiteDialog's "None" button to
+                       // clear a pane's radar.
+                       return;
+                    }
+
                     auto& generalSettings =
                        settings::GeneralSettings::Instance();
-                    auto selectedRadarSite = widget_->GetRadarSite();
-                    const std::string requestedRadarSite =
-                       (selectedRadarSite != nullptr &&
-                        selectedRadarSite->id() == id) ?
-                          std::string {} :
-                          id;
                     widget_->RadarSiteRequested(
-                       requestedRadarSite,
+                       id,
                        generalSettings.center_on_radar_selection().GetValue());
                  });
          break;
@@ -2077,7 +2082,8 @@ void MapWidget::mouseMoveEvent(QMouseEvent* ev)
 
    if (!delta.isNull())
    {
-      if (ev->buttons() == Qt::MouseButton::LeftButton)
+      if (ev->buttons() == Qt::MouseButton::LeftButton &&
+          !p->RadarSiteLayerWantsMouseCapture())
       {
          p->map_->moveBy(delta);
       }
@@ -3058,6 +3064,11 @@ void MapWidgetImpl::SelectNearestRadarSite(double latitude,
    {
       Q_EMIT widget_->RadarSiteRequested(radarSite->id(), false);
    }
+}
+
+bool MapWidgetImpl::RadarSiteLayerWantsMouseCapture() const
+{
+   return radarSiteLayer_ != nullptr && radarSiteLayer_->WantCaptureMouse();
 }
 
 void MapWidgetImpl::SetRadarSite(const std::string& radarSite,

@@ -78,6 +78,7 @@ public:
       InitializeLegacyAlerts();
       InitializeAlerts();
       InitializeRadarSiteStatus();
+      InitializeRadarSiteType();
    }
 
    ~Impl()                       = default;
@@ -90,6 +91,7 @@ public:
    void InitializeLegacyAlerts();
    void InitializeAlerts();
    void InitializeRadarSiteStatus();
+   void InitializeRadarSiteType();
 
    PaletteSettings* self_;
 
@@ -105,6 +107,8 @@ public:
 
    std::unordered_map<types::RadarSiteStatus, RadarSiteStatusPaletteSettings>
       radarSiteStatusPaletteMap_ {};
+   std::unordered_map<types::RadarType, RadarSiteTypePaletteSettings>
+      radarSiteTypePaletteMap_ {};
 };
 
 PaletteSettings::PaletteSettings() :
@@ -208,6 +212,23 @@ void PaletteSettings::Impl::InitializeRadarSiteStatus()
                                    radarSiteStatusSettings);
 }
 
+void PaletteSettings::Impl::InitializeRadarSiteType()
+{
+   std::vector<SettingsCategory*> radarSiteTypeSettings {};
+
+   for (auto type : types::RadarTypeIterator())
+   {
+      auto  result = radarSiteTypePaletteMap_.emplace(type, type);
+      auto& it     = result.first;
+      RadarSiteTypePaletteSettings& typePaletteSettings = it->second;
+
+      // Variable registration
+      radarSiteTypeSettings.push_back(&typePaletteSettings);
+   }
+
+   self_->RegisterSubcategoryArray("radar_site_type", radarSiteTypeSettings);
+}
+
 SettingsVariable<std::string>&
 PaletteSettings::palette(const std::string& name) const
 {
@@ -256,6 +277,12 @@ PaletteSettings::radar_site_status_palette(types::RadarSiteStatus status)
    return p->radarSiteStatusPaletteMap_.at(status);
 }
 
+RadarSiteTypePaletteSettings&
+PaletteSettings::radar_site_type_palette(types::RadarType type)
+{
+   return p->radarSiteTypePaletteMap_.at(type);
+}
+
 const std::vector<awips::Phenomenon>& PaletteSettings::alert_phenomena()
 {
    static const std::vector<awips::Phenomenon> kAlertPhenomena_ {
@@ -281,7 +308,8 @@ bool operator==(const PaletteSettings& lhs, const PaletteSettings& rhs)
            lhs.p->inactiveAlertColor_ == rhs.p->inactiveAlertColor_ &&
            lhs.p->alertPaletteMap_ == rhs.p->alertPaletteMap_ &&
            lhs.p->radarSiteStatusPaletteMap_ ==
-              rhs.p->radarSiteStatusPaletteMap_);
+              rhs.p->radarSiteStatusPaletteMap_ &&
+           lhs.p->radarSiteTypePaletteMap_ == rhs.p->radarSiteTypePaletteMap_);
 }
 
 } // namespace scwx::qt::settings

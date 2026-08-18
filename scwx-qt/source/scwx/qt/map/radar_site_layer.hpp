@@ -28,6 +28,8 @@ public:
                    const common::Coordinate&                     mouseGeoCoords,
                    std::shared_ptr<types::EventHandler>& eventHandler) final;
 
+   [[nodiscard]] bool WantCaptureMouse();
+
 signals:
    void RadarSiteSelected(const std::string& id);
 

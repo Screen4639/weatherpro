@@ -2,6 +2,7 @@
 
 #include <scwx/qt/settings/alert_palette_settings.hpp>
 #include <scwx/qt/settings/radar_site_status_palette_settings.hpp>
+#include <scwx/qt/settings/radar_site_type_palette_settings.hpp>
 #include <scwx/qt/settings/settings_category.hpp>
 #include <scwx/qt/settings/settings_variable.hpp>
 #include <scwx/qt/types/radar_site_types.hpp>
@@ -33,6 +34,7 @@ public:
    AlertPaletteSettings& alert_palette(awips::Phenomenon);
    RadarSiteStatusPaletteSettings&
       radar_site_status_palette(types::RadarSiteStatus);
+   RadarSiteTypePaletteSettings& radar_site_type_palette(types::RadarType);
 
    static const std::vector<awips::Phenomenon>& alert_phenomena();
 

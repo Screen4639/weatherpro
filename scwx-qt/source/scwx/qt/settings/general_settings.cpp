@@ -95,6 +95,7 @@ public:
       radarSiteThreshold_.SetDefault(0.0);
       highPrivilegeWarningEnabled_.SetDefault(true);
       cursorIconScale_.SetDefault(1.0);
+      radarSiteMarkerColorByType_.SetDefault(false);
 
       cursorIconScale_.SetMinimum(1.0);
       cursorIconScale_.SetMaximum(5.0);
@@ -242,6 +243,8 @@ public:
    SettingsVariable<bool>        highPrivilegeWarningEnabled_ {
       "high_privilege_warning_enabled"};
    SettingsVariable<double> cursorIconScale_ {"cursor_icon_scale"};
+   SettingsVariable<bool>   radarSiteMarkerColorByType_ {
+      "radar_site_marker_color_by_type"};
 };
 
 GeneralSettings::GeneralSettings() :
@@ -284,7 +287,8 @@ GeneralSettings::GeneralSettings() :
                       &p->cursorIconAlwaysOn_,
                       &p->radarSiteThreshold_,
                       &p->highPrivilegeWarningEnabled_,
-                      &p->cursorIconScale_});
+                      &p->cursorIconScale_,
+                      &p->radarSiteMarkerColorByType_});
    SetDefaults();
 }
 GeneralSettings::~GeneralSettings() = default;
@@ -484,6 +488,12 @@ SettingsVariable<double>& GeneralSettings::cursor_icon_scale() const
    return p->cursorIconScale_;
 }
 
+SettingsVariable<bool>&
+GeneralSettings::radar_site_marker_color_by_type() const
+{
+   return p->radarSiteMarkerColorByType_;
+}
+
 bool GeneralSettings::Shutdown()
 {
    bool dataChanged = false;
@@ -548,7 +558,9 @@ bool operator==(const GeneralSettings& lhs, const GeneralSettings& rhs)
            lhs.p->radarSiteThreshold_ == rhs.p->radarSiteThreshold_ &&
            lhs.p->highPrivilegeWarningEnabled_ ==
               rhs.p->highPrivilegeWarningEnabled_ &&
-           lhs.p->cursorIconScale_ == rhs.p->cursorIconScale_);
+           lhs.p->cursorIconScale_ == rhs.p->cursorIconScale_ &&
+           lhs.p->radarSiteMarkerColorByType_ ==
+              rhs.p->radarSiteMarkerColorByType_);
 }
 
 } // namespace scwx::qt::settings

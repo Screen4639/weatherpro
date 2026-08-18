@@ -11,6 +11,7 @@
 #include <scwx/common/geographic.hpp>
 #include <scwx/util/logger.hpp>
 
+#include <algorithm>
 #include <ranges>
 
 #include <boost/unordered/unordered_flat_map.hpp>
@@ -24,6 +25,16 @@ namespace scwx::qt::map
 
 static const std::string logPrefix_ = "scwx::qt::map::radar_site_layer";
 static const auto        logger_    = scwx::util::Logger::Create(logPrefix_);
+
+// Zoom level at or above which markers render as a full button + ID label;
+// below this, markers collapse to an undecorated dot to reduce clutter at
+// wide/CONUS zoom. Implementation-time tuning value, not a hard requirement.
+static constexpr double kRadarSiteLabelZoomThreshold = 7.0;
+static constexpr float  kRadarSiteDotDiameter        = 8.0f;
+static constexpr float  kActiveRingPadding           = 3.0f;
+static constexpr float  kActiveRingThickness         = 2.0f;
+static constexpr ImU32  kActiveRingHaloColor = IM_COL32(0, 0, 0, 200);
+static constexpr ImU32  kActiveRingColor     = IM_COL32(255, 255, 255, 230);
 
 class RadarSiteLayer::Impl
 {
@@ -41,7 +52,10 @@ public:
    Impl& operator=(const Impl&&) = delete;
 
    void RenderRadarSite(const QMapLibre::CustomLayerRenderParameters& params,
-                        const std::shared_ptr<config::RadarSite>& radarSite);
+                        const std::shared_ptr<config::RadarSite>& radarSite,
+                        const std::string& activeRadarSiteId,
+                        bool                showLabel,
+                        bool                colorByType);
    void RenderRadarLine(const std::shared_ptr<MapContext>& mapContext);
 
    RadarSiteLayer* self_;
@@ -64,6 +78,9 @@ public:
    boost::unordered_flat_map<types::RadarSiteStatus,
                              std::tuple<ImVec4, ImVec4, ImVec4>>
       radarSiteStatusButtonColors_ {};
+   boost::unordered_flat_map<types::RadarType,
+                             std::tuple<ImVec4, ImVec4, ImVec4>>
+      radarSiteTypeButtonColors_ {};
 };
 
 RadarSiteLayer::RadarSiteLayer(
@@ -148,11 +165,31 @@ void RadarSiteLayer::Render(
             util::color::ToImVec4(buttonPalette.hover_color().GetValue()),
             util::color::ToImVec4(buttonPalette.active_color().GetValue())});
    }
+   for (auto type : types::RadarTypeIterator())
+   {
+      auto& typePalette   = paletteSettings.radar_site_type_palette(type);
+      auto& buttonPalette = typePalette.button();
+      p->radarSiteTypeButtonColors_.insert_or_assign(
+         type,
+         std::tuple {
+            util::color::ToImVec4(buttonPalette.button_color().GetValue()),
+            util::color::ToImVec4(buttonPalette.hover_color().GetValue()),
+            util::color::ToImVec4(buttonPalette.active_color().GetValue())});
+   }
+   const bool colorByType = settings::GeneralSettings::Instance()
+                               .radar_site_marker_color_by_type()
+                               .GetValue();
 
    // Render Radar Sites
+   const auto        activeSite = mapContext->radar_site();
+   const std::string activeRadarSiteId =
+      (activeSite != nullptr) ? activeSite->id() : std::string {};
+   const bool showLabel = params.zoom >= kRadarSiteLabelZoomThreshold;
+
    for (const auto& radarSite : p->radarSites_ | std::views::reverse)
    {
-      p->RenderRadarSite(params, radarSite);
+      p->RenderRadarSite(
+         params, radarSite, activeRadarSiteId, showLabel, colorByType);
    }
 
    ImGui::PopStyleVar();
@@ -167,7 +204,10 @@ void RadarSiteLayer::Render(
 
 void RadarSiteLayer::Impl::RenderRadarSite(
    const QMapLibre::CustomLayerRenderParameters& params,
-   const std::shared_ptr<config::RadarSite>&     radarSite)
+   const std::shared_ptr<config::RadarSite>&     radarSite,
+   const std::string&                            activeRadarSiteId,
+   bool                                           showLabel,
+   bool                                           colorByType)
 {
    const std::string windowName = fmt::format("radar-site-{}", radarSite->id());
 
@@ -202,22 +242,80 @@ void RadarSiteLayer::Impl::RenderRadarSite(
    {
       static constexpr int kPushStyleCount = 3;
       auto                 radarSiteStatus = radarSite->status();
+      const bool           isActive = (radarSite->id() == activeRadarSiteId);
 
-      ImGui::PushStyleColor(
-         ImGuiCol_Button,
-         std::get<0>(radarSiteStatusButtonColors_.at(radarSiteStatus)));
-      ImGui::PushStyleColor(
-         ImGuiCol_ButtonHovered,
-         std::get<1>(radarSiteStatusButtonColors_.at(radarSiteStatus)));
-      ImGui::PushStyleColor(
-         ImGuiCol_ButtonActive,
-         std::get<2>(radarSiteStatusButtonColors_.at(radarSiteStatus)));
+      // Color by radar type (long-range/short-range) when enabled, except a
+      // Down site always shows its status color so a malfunctioning radar is
+      // never mistaken for a healthy one of a different type.
+      const std::tuple<ImVec4, ImVec4, ImVec4> statusColors =
+         (colorByType && radarSiteStatus != types::RadarSiteStatus::Down) ?
+            radarSiteTypeButtonColors_.at(radarSite->type()) :
+            radarSiteStatusButtonColors_.at(radarSiteStatus);
 
-      // Render text
-      if (ImGui::Button(radarSite->id().c_str()))
+      ImGui::PushStyleColor(ImGuiCol_Button, std::get<0>(statusColors));
+      ImGui::PushStyleColor(ImGuiCol_ButtonHovered, std::get<1>(statusColors));
+      ImGui::PushStyleColor(ImGuiCol_ButtonActive, std::get<2>(statusColors));
+
+      bool clicked;
+      if (showLabel)
+      {
+         // Full marker: status-colored button with the site ID as its label
+         clicked = ImGui::Button(radarSite->id().c_str());
+      }
+      else
+      {
+         // Wide-zoom marker: undecorated dot, no ID text. InvisibleButton
+         // preserves click/hover semantics identically to Button.
+         clicked = ImGui::InvisibleButton(
+            "##dot", ImVec2 {kRadarSiteDotDiameter, kRadarSiteDotDiameter});
+
+         const ImVec2 dotMin  = ImGui::GetItemRectMin();
+         const ImVec2 dotMax  = ImGui::GetItemRectMax();
+         const ImVec2 center {(dotMin.x + dotMax.x) * 0.5f,
+                              (dotMin.y + dotMax.y) * 0.5f};
+         const float  radius = kRadarSiteDotDiameter * 0.5f;
+
+         ImVec4 dotColorF = std::get<0>(statusColors);
+         if (ImGui::IsItemActive())
+         {
+            dotColorF = std::get<2>(statusColors);
+         }
+         else if (ImGui::IsItemHovered())
+         {
+            dotColorF = std::get<1>(statusColors);
+         }
+
+         ImGui::GetWindowDrawList()->AddCircleFilled(
+            center, radius, ImGui::ColorConvertFloat4ToU32(dotColorF));
+      }
+
+      if (clicked)
       {
          Q_EMIT self_->RadarSiteSelected(radarSite->id());
          self_->ImGuiSelectContext();
+      }
+
+      // Active-site accent ring: additive, independent of status color.
+      // Drawn on the foreground list (unclipped by this auto-sized,
+      // zero-padding window) so the ring can extend past the item bounds.
+      if (isActive)
+      {
+         const ImVec2 itemMin = ImGui::GetItemRectMin();
+         const ImVec2 itemMax = ImGui::GetItemRectMax();
+         const ImVec2 ringCenter {(itemMin.x + itemMax.x) * 0.5f,
+                                  (itemMin.y + itemMax.y) * 0.5f};
+         const float  ringRadius =
+            std::max(itemMax.x - itemMin.x, itemMax.y - itemMin.y) * 0.5f +
+            kActiveRingPadding;
+
+         ImDrawList* fgDrawList = ImGui::GetForegroundDrawList();
+         fgDrawList->AddCircle(ringCenter,
+                               ringRadius,
+                               kActiveRingHaloColor,
+                               0,
+                               kActiveRingThickness + 2.0f);
+         fgDrawList->AddCircle(
+            ringCenter, ringRadius, kActiveRingColor, 0, kActiveRingThickness);
       }
 
       // Store hover text for mouse picking pass
@@ -279,6 +377,12 @@ void RadarSiteLayer::Deinitialize()
    logger_->debug("Deinitialize()");
 
    p->radarSites_.clear();
+}
+
+bool RadarSiteLayer::WantCaptureMouse()
+{
+   ImGuiSelectContext();
+   return ImGui::GetIO().WantCaptureMouse;
 }
 
 bool RadarSiteLayer::RunMousePicking(

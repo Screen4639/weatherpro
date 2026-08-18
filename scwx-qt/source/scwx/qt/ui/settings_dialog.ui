@@ -772,6 +772,16 @@
                 </widget>
                </item>
                <item>
+                <widget class="QCheckBox" name="radarSiteMarkerColorByTypeCheckBox">
+                 <property name="toolTip">
+                  <string>Color radar site markers by radar type (long-range/short-range) instead of operational status</string>
+                 </property>
+                 <property name="text">
+                  <string>Color Radar Site Markers by Type</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
                 <widget class="QCheckBox" name="cursorIconAlwaysOnCheckBox">
                  <property name="acceptDrops">
                   <bool>false</bool>

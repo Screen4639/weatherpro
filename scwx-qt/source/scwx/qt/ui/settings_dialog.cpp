@@ -158,6 +158,7 @@ public:
           &updateNotificationsEnabled_,
           &cursorIconAlwaysOn_,
           &cursorIconScale_,
+          &radarSiteMarkerColorByType_,
           &debugEnabled_,
           &alertAudioSoundFile_,
           &alertAudioLocationMethod_,
@@ -288,6 +289,7 @@ public:
    settings::SettingsInterface<bool>         updateNotificationsEnabled_ {};
    settings::SettingsInterface<bool>         cursorIconAlwaysOn_ {};
    settings::SettingsInterface<double>       cursorIconScale_ {};
+   settings::SettingsInterface<bool>         radarSiteMarkerColorByType_ {};
    settings::SettingsInterface<bool>         debugEnabled_ {};
 
    std::unordered_map<std::string, settings::SettingsInterface<std::string>>
@@ -964,6 +966,11 @@ void SettingsDialogImpl::SetupGeneralTab()
       generalSettings.center_on_radar_selection());
    centerOnRadarSelection_.SetEditWidget(
       self_->ui->centerOnRadarSelectionCheckBox);
+
+   radarSiteMarkerColorByType_.SetSettingsVariable(
+      generalSettings.radar_site_marker_color_by_type());
+   radarSiteMarkerColorByType_.SetEditWidget(
+      self_->ui->radarSiteMarkerColorByTypeCheckBox);
 
    screenCaptureOnRefresh_.SetSettingsVariable(
       generalSettings.screen_capture_on_refresh());
