@@ -49,6 +49,10 @@ public:
    GLint uDataMomentOffsetLocation_ {static_cast<GLint>(GL_INVALID_INDEX)};
    GLint uDataMomentScaleLocation_ {static_cast<GLint>(GL_INVALID_INDEX)};
    GLint uCFPEnabledLocation_ {static_cast<GLint>(GL_INVALID_INDEX)};
+   GLint uIntensityLocation_ {static_cast<GLint>(GL_INVALID_INDEX)};
+   GLint uContrastLocation_ {static_cast<GLint>(GL_INVALID_INDEX)};
+   GLint uBrightnessLocation_ {static_cast<GLint>(GL_INVALID_INDEX)};
+   GLint uOpacityLocation_ {static_cast<GLint>(GL_INVALID_INDEX)};
    std::array<GLuint, 3> vbo_ {GL_INVALID_INDEX};
    GLuint                vao_ {GL_INVALID_INDEX};
    GLuint                texture_ {GL_INVALID_INDEX};
@@ -117,6 +121,34 @@ void RadarProductLayer::Initialize(
    if (p->uCFPEnabledLocation_ == -1)
    {
       logger_->warn("Could not find uCFPEnabled");
+   }
+
+   p->uIntensityLocation_ =
+      glGetUniformLocation(p->shaderProgram_->id(), "uIntensity");
+   if (p->uIntensityLocation_ == -1)
+   {
+      logger_->warn("Could not find uIntensity");
+   }
+
+   p->uContrastLocation_ =
+      glGetUniformLocation(p->shaderProgram_->id(), "uContrast");
+   if (p->uContrastLocation_ == -1)
+   {
+      logger_->warn("Could not find uContrast");
+   }
+
+   p->uBrightnessLocation_ =
+      glGetUniformLocation(p->shaderProgram_->id(), "uBrightness");
+   if (p->uBrightnessLocation_ == -1)
+   {
+      logger_->warn("Could not find uBrightness");
+   }
+
+   p->uOpacityLocation_ =
+      glGetUniformLocation(p->shaderProgram_->id(), "uOpacity");
+   if (p->uOpacityLocation_ == -1)
+   {
+      logger_->warn("Could not find uOpacity");
    }
 
    p->shaderProgram_->Use();
@@ -355,6 +387,15 @@ void RadarProductLayer::Render(
       glUniform1ui(p->uDataMomentOffsetLocation_, p->rangeMin_);
       glUniform1f(p->uDataMomentScaleLocation_, p->scale_);
 
+      // Live appearance adjustments -- per-draw-call upload, mirroring the
+      // discipline above, so this pane's values never leak into another
+      // pane's draw call on the shared shader program.
+      const types::AppearanceValues appearance = mapContext->appearance();
+      glUniform1f(p->uIntensityLocation_, appearance.intensity_);
+      glUniform1f(p->uContrastLocation_, appearance.contrast_);
+      glUniform1f(p->uBrightnessLocation_, appearance.brightness_);
+      glUniform1f(p->uOpacityLocation_, appearance.opacity_);
+
       glActiveTexture(GL_TEXTURE0);
       glBindTexture(GL_TEXTURE_1D, p->texture_);
       glBindVertexArray(p->vao_);
@@ -393,6 +434,10 @@ void RadarProductLayer::Deinitialize()
    p->uDataMomentOffsetLocation_ = GL_INVALID_INDEX;
    p->uDataMomentScaleLocation_  = GL_INVALID_INDEX;
    p->uCFPEnabledLocation_       = GL_INVALID_INDEX;
+   p->uIntensityLocation_        = GL_INVALID_INDEX;
+   p->uContrastLocation_         = GL_INVALID_INDEX;
+   p->uBrightnessLocation_       = GL_INVALID_INDEX;
+   p->uOpacityLocation_          = GL_INVALID_INDEX;
    p->vao_                       = GL_INVALID_INDEX;
    p->vbo_                       = {GL_INVALID_INDEX};
    p->texture_                   = GL_INVALID_INDEX;

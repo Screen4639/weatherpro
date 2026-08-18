@@ -29,9 +29,18 @@ public:
    void UpdateSettings(map::MapWidget* activeMap);
    void UpdateThreshold(map::MapWidget* activeMap);
 
+   /**
+    * @brief Updates the appearance trigger's adjusted-state indicator.
+    *
+    * @param [in] isAdjusted Whether the active pane/product's appearance
+    * currently differs from its identity defaults.
+    */
+   void UpdateAppearanceIndicator(bool isAdjusted);
+
 signals:
    void ElevationSelected(float elevation);
    void ThresholdChanged(std::optional<float> threshold);
+   void OpenAppearancePopover();
 
 private:
    std::shared_ptr<Level2SettingsWidgetImpl> p;

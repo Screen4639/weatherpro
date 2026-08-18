@@ -4,6 +4,7 @@
 #include <scwx/common/geographic.hpp>
 #include <scwx/common/products.hpp>
 #include <scwx/qt/config/radar_site.hpp>
+#include <scwx/qt/types/appearance_values.hpp>
 
 #include <qmaplibre.hpp>
 #include <QMargins>
@@ -52,6 +53,15 @@ public:
    [[nodiscard]] bool                               screen_capture() const;
    [[nodiscard]] QWidget*                           widget() const;
 
+   /**
+    * The live appearance adjustment for the currently selected radar
+    * product group/product on this pane. Lazily populated, keyed
+    * identically to the current radar product group/name, and never
+    * synced with any other pane. Returns identity defaults if this
+    * product has not been adjusted.
+    */
+   [[nodiscard]] types::AppearanceValues appearance() const;
+
    void set_map(const std::shared_ptr<QMapLibre::Map>& map);
    void set_map_copyrights(const std::string& copyrights);
    void set_map_provider(MapProvider provider);
@@ -68,6 +78,13 @@ public:
    void set_radar_site(const std::shared_ptr<config::RadarSite>& site);
    void set_screen_capture(bool screenCapture);
    void set_widget(QWidget* widget);
+
+   /**
+    * Sets the live appearance adjustment for the currently selected radar
+    * product group/product on this pane. Lazily creates an entry keyed to
+    * the current radar product group/name.
+    */
+   void set_appearance(const types::AppearanceValues& appearance);
 
 private:
    class Impl;

@@ -32,6 +32,7 @@
 #include <scwx/qt/ui/about_dialog.hpp>
 #include <scwx/qt/ui/alert_dock_widget.hpp>
 #include <scwx/qt/ui/animation_dock_widget.hpp>
+#include <scwx/qt/ui/appearance_popover_widget.hpp>
 #include <scwx/qt/ui/collapsible_group.hpp>
 #include <scwx/qt/ui/export_settings_dialog.hpp>
 #include <scwx/qt/ui/flow_layout.hpp>
@@ -69,6 +70,7 @@
 #include <boost/asio/thread_pool.hpp>
 #include <QAction>
 #include <QActionGroup>
+#include <QCursor>
 #include <QDesktopServices>
 #include <QDialog>
 #include <QFileDialog>
@@ -291,6 +293,7 @@ public:
                            const std::string&        productName,
                            int16_t                   productCode);
    void ApplyStoredColorTableThreshold(map::MapWidget* mapWidget);
+   void UpdateAppearanceIndicator();
    void HandleMapPaneLinkViewToggled(std::size_t     mapIndex,
                                      map::MapWidget* map,
                                      bool            linked);
@@ -345,6 +348,7 @@ public:
    ui::AlertDockWidget*                  alertDockWidget_ {};
    QPointer<ui::MapAnnotationDockWidget> mapAnnotationDock_ {};
    ui::AnimationDockWidget*              animationDockWidget_ {};
+   ui::AppearancePopoverWidget*          appearancePopover_ {};
    ui::AboutDialog*                      aboutDialog_ {};
    ui::ExportSettingsDialog*             exportSettingsDialog_ {};
    ui::GpsInfoDialog*                    gpsInfoDialog_ {};
@@ -579,6 +583,9 @@ MainWindow::MainWindow(QWidget* parent) :
    ui->radarToolboxScrollAreaContents->layout()->addWidget(
       p->level3SettingsGroup_);
    p->level3SettingsGroup_->setVisible(false);
+
+   // Appearance Popover (Intensity/Contrast/Brightness/Opacity)
+   p->appearancePopover_ = new ui::AppearancePopoverWidget(this);
 
    // Timeline
    p->timelineGroup_       = new ui::CollapsibleGroup(tr("Timeline"), this);
@@ -2978,6 +2985,44 @@ void MainWindowImpl::ConnectOtherSignals()
             activeMap_->SetColorTableThreshold(threshold);
          }
       });
+   connect(level2SettingsWidget_,
+           &ui::Level2SettingsWidget::OpenAppearancePopover,
+           mainWindow_,
+           [&]()
+           {
+              if (activeMap_ != nullptr)
+              {
+                 appearancePopover_->SetAppearance(activeMap_->GetAppearance());
+                 appearancePopover_->ShowAt(QCursor::pos());
+              }
+           });
+   connect(level3SettingsWidget_,
+           &ui::Level3SettingsWidget::OpenAppearancePopover,
+           mainWindow_,
+           [&]()
+           {
+              if (activeMap_ != nullptr)
+              {
+                 appearancePopover_->SetAppearance(activeMap_->GetAppearance());
+                 appearancePopover_->ShowAt(QCursor::pos());
+              }
+           });
+   connect(appearancePopover_,
+           &ui::AppearancePopoverWidget::AppearanceChanged,
+           mainWindow_,
+           [&](types::AppearanceValues appearance)
+           {
+              if (activeMap_ != nullptr)
+              {
+                 // Deliberately lightweight: set state, repaint (handled
+                 // inside SetAppearance), and refresh only the indicator --
+                 // not the full UpdateRadarProductSettings() sweep, which
+                 // would redo unrelated threshold/product-availability work
+                 // on every slider tick.
+                 activeMap_->SetAppearance(appearance);
+                 UpdateAppearanceIndicator();
+              }
+           });
    connect(mainWindow_,
            &MainWindow::ActiveMapMoved,
            alertDockWidget_,
@@ -3356,6 +3401,18 @@ void MainWindowImpl::ApplyStoredColorTableThreshold(map::MapWidget* mapWidget)
    mapWidget->SetColorTableThreshold(threshold);
 }
 
+void MainWindowImpl::UpdateAppearanceIndicator()
+{
+   // Cheap, standalone refresh -- deliberately not routed through
+   // UpdateRadarProductSettings(), which also drives threshold and
+   // product-availability work unrelated to a live appearance-slider drag.
+   const bool isAdjusted =
+      activeMap_ != nullptr && !activeMap_->GetAppearance().IsDefault();
+
+   level2SettingsWidget_->UpdateAppearanceIndicator(isAdjusted);
+   level3SettingsWidget_->UpdateAppearanceIndicator(isAdjusted);
+}
+
 void MainWindowImpl::SetActiveMap(map::MapWidget* mapWidget)
 {
    if (mapWidget != nullptr &&
@@ -3703,6 +3760,8 @@ void MainWindowImpl::UpdateRadarProductSettings()
 
    mainWindow_->ui->actionRadarWireframe->setChecked(
       activeMap_->GetRadarWireframeEnabled());
+
+   UpdateAppearanceIndicator();
 }
 
 void MainWindowImpl::UpdateRadarSite()

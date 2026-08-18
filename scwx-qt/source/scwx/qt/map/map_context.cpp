@@ -3,6 +3,7 @@
 #include <scwx/qt/view/overlay_product_view.hpp>
 #include <scwx/qt/view/radar_product_view.hpp>
 
+#include <map>
 #include <mutex>
 
 namespace scwx::qt::map
@@ -17,6 +18,40 @@ public:
    }
 
    ~Impl() {}
+
+   // Mirrors settings::ProductSettings::Impl::ThresholdKey/
+   // NormalizeProductName. Deliberately duplicated rather than shared: this
+   // is per-pane appearance state, not the global threshold store, and the
+   // source functions are file-local statics in product_settings.cpp.
+   static std::string
+   NormalizeProductName(common::RadarProductGroup group,
+                        const std::string&        productName)
+   {
+      if (group == common::RadarProductGroup::Level3)
+      {
+         const std::string normalizedProduct =
+            common::GetLevel3ProductByAwipsId(productName);
+
+         if (normalizedProduct != "?")
+         {
+            return normalizedProduct;
+         }
+      }
+
+      return productName;
+   }
+
+   static std::string AppearanceKey(common::RadarProductGroup group,
+                                    const std::string&        productName)
+   {
+      if (group == common::RadarProductGroup::Unknown || productName.empty())
+      {
+         return {};
+      }
+
+      return common::GetRadarProductGroupName(group) + ":" +
+             NormalizeProductName(group, productName);
+   }
 
    std::weak_ptr<QMapLibre::Map> map_ {};
    MapSettings                   settings_ {};
@@ -38,6 +73,8 @@ public:
 
    std::shared_ptr<view::OverlayProductView> overlayProductView_ {nullptr};
    std::shared_ptr<view::RadarProductView>   radarProductView_;
+
+   std::map<std::string, types::AppearanceValues> appearanceByProduct_ {};
 
    QWidget* widget_;
 };
@@ -130,6 +167,26 @@ QWidget* MapContext::widget() const
    return p->widget_;
 }
 
+types::AppearanceValues MapContext::appearance() const
+{
+   const std::string key =
+      Impl::AppearanceKey(p->radarProductGroup_, p->radarProduct_);
+
+   if (key.empty())
+   {
+      return {};
+   }
+
+   const auto it = p->appearanceByProduct_.find(key);
+
+   if (it == p->appearanceByProduct_.end())
+   {
+      return {};
+   }
+
+   return it->second;
+}
+
 void MapContext::set_map(const std::shared_ptr<QMapLibre::Map>& map)
 {
    p->map_ = map;
@@ -203,6 +260,19 @@ void MapContext::set_screen_capture(bool screenCapture)
 void MapContext::set_widget(QWidget* widget)
 {
    p->widget_ = widget;
+}
+
+void MapContext::set_appearance(const types::AppearanceValues& appearance)
+{
+   const std::string key =
+      Impl::AppearanceKey(p->radarProductGroup_, p->radarProduct_);
+
+   if (key.empty())
+   {
+      return;
+   }
+
+   p->appearanceByProduct_.insert_or_assign(key, appearance);
 }
 
 } // namespace scwx::qt::map

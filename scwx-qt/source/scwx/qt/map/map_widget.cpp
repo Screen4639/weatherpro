@@ -1086,6 +1086,21 @@ void MapWidget::SetColorTableThreshold(std::optional<float> threshold)
    }
 }
 
+types::AppearanceValues MapWidget::GetAppearance() const
+{
+   return p->context_->appearance();
+}
+
+void MapWidget::SetAppearance(const types::AppearanceValues& appearance)
+{
+   p->context_->set_appearance(appearance);
+
+   // Appearance is a per-draw-call shader uniform, not part of the color
+   // table LUT -- a plain repaint is sufficient and does not trigger the
+   // (expensive) ColorTableLutUpdated/LUT-rebuild path used by threshold.
+   update();
+}
+
 const scwx::util::time_zone* MapWidget::GetDefaultTimeZone() const
 {
    return p->radarProductManager_ != nullptr ?

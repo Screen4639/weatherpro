@@ -17,6 +17,7 @@
 #include <QLocale>
 #include <QMetaObject>
 #include <QSlider>
+#include <QToolButton>
 
 namespace scwx::qt::ui
 {
@@ -73,8 +74,24 @@ public:
       thresholdLayout->addWidget(sliderWidget);
       layout_->addWidget(thresholdGroupBox_);
 
+      // Appearance trigger (Intensity/Contrast/Brightness/Opacity popover).
+      // Unlike Threshold, this is not gated on a valid numeric range -- it
+      // applies to any loaded radar imagery.
+      appearanceGroupBox_    = new QGroupBox(tr("Appearance"), self);
+      auto* appearanceLayout = new QHBoxLayout(appearanceGroupBox_);
+      appearanceButton_      = new QToolButton(appearanceGroupBox_);
+      appearanceButton_->setText(tr("Appearance..."));
+      appearanceLayout->addWidget(appearanceButton_);
+      appearanceLayout->addStretch();
+      layout_->addWidget(appearanceGroupBox_);
+
       thresholdGroupBox_->setVisible(false);
       // NOLINTEND(cppcoreguidelines-owning-memory) Qt takes care of this
+
+      QObject::connect(appearanceButton_,
+                       &QToolButton::clicked,
+                       self_,
+                       &Level3SettingsWidget::OpenAppearancePopover);
 
       QObject::connect(thresholdCheckBox_,
                        &QCheckBox::toggled,
@@ -112,6 +129,9 @@ public:
    QSlider*   thresholdSlider_ {};
    QLineEdit* thresholdValueEdit_ {};
    QLabel*    thresholdUnitsLabel_ {};
+
+   QGroupBox*   appearanceGroupBox_ {};
+   QToolButton* appearanceButton_ {};
 
    // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers)
    float thresholdRangeMin_ {-32.0f};
@@ -333,6 +353,12 @@ bool Level3SettingsWidget::UpdateThreshold(map::MapWidget* activeMap)
                                   force_line_edit);
    p->suppressThresholdSignal_ = false;
    return true;
+}
+
+void Level3SettingsWidget::UpdateAppearanceIndicator(bool isAdjusted)
+{
+   p->appearanceButton_->setText(isAdjusted ? tr("Appearance... *") :
+                                              tr("Appearance..."));
 }
 
 } // namespace scwx::qt::ui

@@ -4,6 +4,7 @@
 #include <scwx/common/products.hpp>
 #include <scwx/qt/config/radar_site.hpp>
 #include <scwx/qt/gl/gl.hpp>
+#include <scwx/qt/types/appearance_values.hpp>
 #include <scwx/qt/types/capture_types.hpp>
 #include <scwx/qt/types/map_types.hpp>
 #include <scwx/qt/types/radar_product_record.hpp>
@@ -73,6 +74,12 @@ public:
    [[nodiscard]] std::optional<float>    GetColorTableThreshold() const;
    [[nodiscard]] std::pair<float, float> GetColorTableRange() const;
    [[nodiscard]] std::string             GetColorTableUnits() const;
+
+   /**
+    * @brief Gets the live appearance adjustment for the currently selected
+    * radar product on this pane. Returns identity defaults if unadjusted.
+    */
+   [[nodiscard]] types::AppearanceValues GetAppearance() const;
 
    void ScreenCapture(types::CaptureType captureType);
 
@@ -154,6 +161,13 @@ public:
    void SetRadarWireframeEnabled(bool enabled);
    void SetSmoothingEnabled(bool enabled);
    void SetColorTableThreshold(std::optional<float> threshold);
+
+   /**
+    * @brief Sets the live appearance adjustment for the currently selected
+    * radar product on this pane. Never modifies the palette, threshold, or
+    * radar data -- display-only.
+    */
+   void SetAppearance(const types::AppearanceValues& appearance);
 
    /**
     * Updates the coordinates associated with mouse movement from another map.
