@@ -27,6 +27,7 @@
 #include <scwx/qt/types/unit_types.hpp>
 #include <scwx/qt/ui/county_dialog.hpp>
 #include <scwx/qt/ui/custom_layer_dialog.hpp>
+#include <scwx/qt/ui/palette_editor_dialog.hpp>
 #include <scwx/qt/ui/radar_site_dialog.hpp>
 #include <scwx/qt/ui/serial_port_dialog.hpp>
 #include <scwx/qt/ui/settings/alert_palette_settings_widget.hpp>
@@ -47,6 +48,7 @@
 #include <QFontDatabase>
 #include <QFontDialog>
 #include <QGeoPositionInfo>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QStandardItemModel>
 #include <QToolButton>
@@ -984,9 +986,14 @@ void SettingsDialogImpl::SetupPalettesColorTablesTab()
       QLabel*      imageLabel     = new QLabel(self_);
       QLineEdit*   lineEdit       = new QLineEdit(self_);
       QToolButton* openFileButton = new QToolButton(self_);
+      QToolButton* editButton     = new QToolButton(self_);
       QToolButton* resetButton    = new QToolButton(self_);
 
       openFileButton->setText(QObject::tr("..."));
+
+      editButton->setText(QObject::tr("Edit..."));
+      editButton->setToolTip(
+         QObject::tr("Edit a copy of this palette's color stops"));
 
       resetButton->setIcon(
          QIcon {":/res/icons/font-awesome-6/rotate-left-solid.svg"});
@@ -1001,7 +1008,8 @@ void SettingsDialogImpl::SetupPalettesColorTablesTab()
       colorTableLayout->addWidget(imageLabel, colorTableRow, 1);
       colorTableLayout->addWidget(lineEdit, colorTableRow, 2);
       colorTableLayout->addWidget(openFileButton, colorTableRow, 3);
-      colorTableLayout->addWidget(resetButton, colorTableRow, 4);
+      colorTableLayout->addWidget(editButton, colorTableRow, 4);
+      colorTableLayout->addWidget(resetButton, colorTableRow, 5);
       ++colorTableRow;
 
       // Create settings interface
@@ -1051,6 +1059,40 @@ void SettingsDialogImpl::SetupPalettesColorTablesTab()
 
                                 logger_->info("Selected palette: {}",
                                               path.toStdString());
+                                lineEdit->setText(path);
+
+                                // setText does not emit the textEdited signal
+                                Q_EMIT lineEdit->textEdited(path);
+                             });
+
+            dialog->open();
+         });
+
+      QObject::connect(
+         editButton,
+         &QAbstractButton::clicked,
+         self_,
+         [this, lineEdit]()
+         {
+            auto* dialog = new PaletteEditorDialog(self_);
+            dialog->setAttribute(Qt::WA_DeleteOnClose);
+
+            if (!dialog->LoadFile(lineEdit->text().toStdString()))
+            {
+               QMessageBox::warning(
+                  self_,
+                  QObject::tr("Could Not Open Palette"),
+                  QObject::tr(
+                     "The selected palette file could not be opened."));
+               dialog->deleteLater();
+               return;
+            }
+
+            QObject::connect(dialog,
+                             &PaletteEditorDialog::Saved,
+                             self_,
+                             [lineEdit](const QString& path)
+                             {
                                 lineEdit->setText(path);
 
                                 // setText does not emit the textEdited signal
