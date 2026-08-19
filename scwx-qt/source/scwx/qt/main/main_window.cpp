@@ -31,6 +31,7 @@
 #include <scwx/qt/settings/product_settings.hpp>
 #include <scwx/qt/settings/ui_settings.hpp>
 #include <scwx/qt/ui/about_dialog.hpp>
+#include <scwx/qt/ui/alert_badge_widget.hpp>
 #include <scwx/qt/ui/alert_dock_widget.hpp>
 #include <scwx/qt/ui/animation_dock_widget.hpp>
 #include <scwx/qt/ui/appearance_popover_widget.hpp>
@@ -49,6 +50,7 @@
 #include <scwx/qt/ui/placefile_dialog.hpp>
 #include <scwx/qt/ui/marker_dialog.hpp>
 #include <scwx/qt/ui/radar_site_dialog.hpp>
+#include <scwx/qt/ui/radar_site_quick_switch_widget.hpp>
 #include <scwx/qt/ui/settings_dialog.hpp>
 #include <scwx/qt/ui/update_dialog.hpp>
 #include <scwx/qt/ui/import/import_settings_wizard.hpp>
@@ -242,7 +244,6 @@ public:
       threadPool_.join();
    }
 
-   void AddRadarSitePreset(const std::string& id);
    void AsyncSetup();
    void EnsureMapWidgets(int64_t gridWidth, int64_t gridHeight);
    void TeardownMapLayout();
@@ -353,6 +354,8 @@ public:
    ui::AnimationDockWidget*              animationDockWidget_ {};
    ui::AppearancePopoverWidget*          appearancePopover_ {};
    ui::PalettePickerWidget*              palettePickerWidget_ {};
+   ui::RadarSiteQuickSwitchWidget*       radarSiteQuickSwitchWidget_ {};
+   ui::AlertBadgeWidget*                 alertBadgeWidget_ {};
    ui::AboutDialog*                      aboutDialog_ {};
    ui::ExportSettingsDialog*             exportSettingsDialog_ {};
    ui::GpsInfoDialog*                    gpsInfoDialog_ {};
@@ -390,8 +393,6 @@ public:
       model::LayerModel::Instance()};
    std::shared_ptr<model::RadarSiteModel> radarSiteModel_ {
       model::RadarSiteModel::Instance()};
-   std::map<std::string, std::shared_ptr<QAction>> radarSitePresetsActions_ {};
-   QMenu* radarSitePresetsMenu_ {nullptr};
 
    std::set<std::tuple<types::LayerType, types::LayerDescription, QAction*>>
         layerActions_ {};
@@ -457,17 +458,6 @@ MainWindow::MainWindow(QWidget* parent) :
 
    // QObjects are managed by the parent
    // NOLINTBEGIN(cppcoreguidelines-owning-memory)
-
-   p->radarSitePresetsMenu_ = new QMenu(this);
-   ui->radarSitePresetsButton->setMenu(p->radarSitePresetsMenu_);
-
-   auto radarSitePresets = p->radarSiteModel_->presets();
-   for (auto& preset : radarSitePresets)
-   {
-      p->AddRadarSitePreset(preset);
-   }
-
-   ui->radarSitePresetsButton->setVisible(!radarSitePresets.empty());
 
    // Configure Map
    p->ConfigureMapLayout();
@@ -594,6 +584,9 @@ MainWindow::MainWindow(QWidget* parent) :
    // Palette Picker Popover (quick visual palette selection)
    p->palettePickerWidget_ = new ui::PalettePickerWidget(this);
 
+   // Radar Site Quick-Switch Popover (nearest/favorites)
+   p->radarSiteQuickSwitchWidget_ = new ui::RadarSiteQuickSwitchWidget(this);
+
    // Timeline
    p->timelineGroup_       = new ui::CollapsibleGroup(tr("Timeline"), this);
    p->animationDockWidget_ = new ui::AnimationDockWidget(this);
@@ -609,6 +602,10 @@ MainWindow::MainWindow(QWidget* parent) :
 
    // Status Bar
    QWidget* statusBarWidget = new QWidget(this);
+
+   p->alertBadgeWidget_ =
+      new ui::AlertBadgeWidget(p->alertDockWidget_, this);
+   ui->statusbar->addPermanentWidget(p->alertBadgeWidget_);
 
    p->coordinateLabel_ = new QLabel(this);
    p->coordinateLabel_->setFrameShape(QFrame::Shape::Box);
@@ -1080,6 +1077,24 @@ void MainWindow::on_radarSiteHomeButton_clicked()
 void MainWindow::on_radarSiteSelectButton_clicked()
 {
    p->radarSiteDialog_->show();
+}
+
+void MainWindow::on_radarSitePresetsButton_clicked()
+{
+   std::string currentSiteId {};
+   if (p->activeMap_ != nullptr)
+   {
+      auto radarSite = p->activeMap_->GetRadarSite();
+      if (radarSite != nullptr)
+      {
+         currentSiteId = radarSite->id();
+      }
+   }
+
+   p->radarSiteQuickSwitchWidget_->ShowFor(
+      currentSiteId,
+      ui->radarSitePresetsButton->mapToGlobal(
+         ui->radarSitePresetsButton->rect().bottomLeft()));
 }
 
 void MainWindowImpl::AsyncSetup()
@@ -3060,25 +3075,48 @@ void MainWindowImpl::ConnectOtherSignals()
            &ui::PalettePickerWidget::MoreRequested,
            mainWindow_,
            [&]() { settingsDialog_->ShowPalettesTab(); });
+   connect(radarSiteQuickSwitchWidget_,
+           &ui::RadarSiteQuickSwitchWidget::SiteSelected,
+           mainWindow_,
+           [&](const std::string& siteId)
+           {
+              SelectRadarSiteRespectingViewLink(nullptr, siteId, true);
+              UpdateRadarSite();
+              UpdateAvailableLevel3Products();
+              UpdateRadarProductSettings();
+           });
+   connect(radarSiteQuickSwitchWidget_,
+           &ui::RadarSiteQuickSwitchWidget::MoreRequested,
+           mainWindow_,
+           [&]() { radarSiteDialog_->show(); });
+   connect(mainWindow_,
+           &MainWindow::ActiveMapMoved,
+           radarSiteQuickSwitchWidget_,
+           &ui::RadarSiteQuickSwitchWidget::SetReferenceCoordinate);
    connect(mainWindow_,
            &MainWindow::ActiveMapMoved,
            alertDockWidget_,
            &ui::AlertDockWidget::HandleMapUpdate,
            Qt::QueuedConnection);
-   connect(
-      alertDockWidget_,
-      &ui::AlertDockWidget::MoveMap,
-      this,
-      [this](double latitude, double longitude)
+   auto moveMapToAlert = [this](double latitude, double longitude)
+   {
+      for (map::MapWidget* map : maps_)
       {
-         for (map::MapWidget* map : maps_)
-         {
-            map->SetMapLocation(latitude, longitude, true);
-         }
+         map->SetMapLocation(latitude, longitude, true);
+      }
 
-         UpdateRadarSite();
-      },
-      Qt::QueuedConnection);
+      UpdateRadarSite();
+   };
+   connect(alertDockWidget_,
+           &ui::AlertDockWidget::MoveMap,
+           this,
+           moveMapToAlert,
+           Qt::QueuedConnection);
+   connect(alertBadgeWidget_,
+           &ui::AlertBadgeWidget::MoveMap,
+           this,
+           moveMapToAlert,
+           Qt::QueuedConnection);
    connect(mainWindow_,
            &MainWindow::ActiveMapMoved,
            radarSiteDialog_,
@@ -3128,27 +3166,6 @@ void MainWindowImpl::ConnectOtherSignals()
          UpdateAvailableLevel3Products();
          UpdateRadarProductSettings();
       });
-   connect(radarSiteModel_.get(),
-           &model::RadarSiteModel::PresetToggled,
-           [this](const std::string& siteId, bool isPreset)
-           {
-              if (isPreset && !radarSitePresetsActions_.contains(siteId))
-              {
-                 AddRadarSitePreset(siteId);
-              }
-              else if (!isPreset)
-              {
-                 auto entry = radarSitePresetsActions_.find(siteId);
-                 if (entry != radarSitePresetsActions_.cend())
-                 {
-                    radarSitePresetsMenu_->removeAction(entry->second.get());
-                    radarSitePresetsActions_.erase(entry);
-                 }
-              }
-
-              mainWindow_->ui->radarSitePresetsButton->setVisible(
-                 !radarSitePresetsActions_.empty());
-           });
    connect(updateManager_.get(),
            &manager::UpdateManager::UpdateAvailable,
            this,
@@ -3270,38 +3287,6 @@ void MainWindowImpl::InitializeLayerDisplayActions()
 
       action->setChecked(anyDisplayed);
    }
-}
-
-void MainWindowImpl::AddRadarSitePreset(const std::string& siteId)
-{
-   auto        radarSite = config::RadarSite::Get(siteId);
-   std::string actionText =
-      fmt::format("{}: {}", siteId, radarSite->location_name());
-
-   auto pair = radarSitePresetsActions_.emplace(
-      siteId, std::make_shared<QAction>(QString::fromStdString(actionText)));
-   auto& action = pair.first->second;
-
-   QAction* before = nullptr;
-
-   // If the radar site is not at the end
-   if (pair.first != std::prev(radarSitePresetsActions_.cend()))
-   {
-      // Insert before the next entry in the list
-      before = std::next(pair.first)->second.get();
-   }
-
-   radarSitePresetsMenu_->insertAction(before, action.get());
-
-   connect(action.get(),
-           &QAction::triggered,
-           [this, siteId]()
-           {
-              SelectRadarSiteRespectingViewLink(nullptr, siteId, true);
-              UpdateRadarSite();
-              UpdateAvailableLevel3Products();
-              UpdateRadarProductSettings();
-           });
 }
 
 void MainWindowImpl::HandleFocusChange(QWidget* focused)

@@ -72,6 +72,7 @@ private slots:
    void on_actionPanesCustom_triggered();
    void on_radarSiteHomeButton_clicked();
    void on_radarSiteSelectButton_clicked();
+   void on_radarSitePresetsButton_clicked();
 
 private:
    std::unique_ptr<MainWindowImpl> p;

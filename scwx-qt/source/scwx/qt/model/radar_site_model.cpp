@@ -244,19 +244,7 @@ QVariant RadarSiteModel::data(const QModelIndex& index, int role) const
       case static_cast<int>(Column::Distance):
          if (role == Qt::DisplayRole)
          {
-            const std::string distanceUnitName =
-               settings::UnitSettings::Instance().distance_units().GetValue();
-            types::DistanceUnits distanceUnits =
-               types::GetDistanceUnitsFromName(distanceUnitName);
-            double distanceScale = types::GetDistanceUnitsScale(distanceUnits);
-            std::string abbreviation =
-               types::GetDistanceUnitsAbbreviation(distanceUnits);
-
-            return QString("%1 %2")
-               .arg(static_cast<uint32_t>(p->distanceMap_.at(site->id()) *
-                                          scwx::common::kKilometersPerMeter *
-                                          distanceScale))
-               .arg(QString::fromStdString(abbreviation));
+            return DistanceText(site->id());
          }
          else
          {
@@ -359,6 +347,33 @@ void RadarSiteModel::HandleMapUpdate(double latitude, double longitude)
       createIndex(rowCount() - 1, static_cast<int>(Column::Distance));
 
    Q_EMIT dataChanged(topLeft, bottomRight);
+}
+
+double RadarSiteModel::Distance(const std::string& siteId) const
+{
+   auto it = p->distanceMap_.find(siteId);
+   return (it != p->distanceMap_.cend()) ? it->second : 0.0;
+}
+
+QString RadarSiteModel::DistanceText(const std::string& siteId) const
+{
+   auto it = p->distanceMap_.find(siteId);
+   if (it == p->distanceMap_.cend())
+   {
+      return QString();
+   }
+
+   const std::string distanceUnitName =
+      settings::UnitSettings::Instance().distance_units().GetValue();
+   types::DistanceUnits distanceUnits =
+      types::GetDistanceUnitsFromName(distanceUnitName);
+   double      distanceScale = types::GetDistanceUnitsScale(distanceUnits);
+   std::string abbreviation = types::GetDistanceUnitsAbbreviation(distanceUnits);
+
+   return QString("%1 %2")
+      .arg(static_cast<uint32_t>(it->second * scwx::common::kKilometersPerMeter *
+                                 distanceScale))
+      .arg(QString::fromStdString(abbreviation));
 }
 
 void RadarSiteModel::TogglePreset(int row)

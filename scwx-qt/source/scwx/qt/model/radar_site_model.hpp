@@ -54,6 +54,19 @@ public:
    void HandleMapUpdate(double latitude, double longitude);
    void TogglePreset(int row);
 
+   /**
+    * @brief Distance in meters from the last HandleMapUpdate reference
+    * point to the given site, or 0.0 if the site is unknown.
+    */
+   double Distance(const std::string& siteId) const;
+
+   /**
+    * @brief Distance from the last HandleMapUpdate reference point to the
+    * given site, formatted with the user's configured distance units
+    * (e.g. "23 mi"). Empty if the site is unknown.
+    */
+   QString DistanceText(const std::string& siteId) const;
+
    static std::shared_ptr<RadarSiteModel> Instance();
 
 signals:

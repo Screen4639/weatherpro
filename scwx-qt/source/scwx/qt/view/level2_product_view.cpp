@@ -444,6 +444,10 @@ std::pair<float, float> Level2ProductView::GetColorTableRange() const
 
    // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers)
 
+   // dataThreshold/rangeMax below must stay in sync with the rangeMin/
+   // rangeMax values in util::GetColorTableConversions() (used to rasterize
+   // palette preview swatches for these same products) -- see the comment
+   // there for why the minimum is 2, not 0.
    std::uint16_t dataThreshold = 2;
    std::uint16_t rangeMax      = 255;
 

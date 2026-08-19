@@ -47,13 +47,22 @@ const ColorTableConversions& GetColorTableConversions(const std::string& key)
    // - ICD for RDA-RPG: Data Moment Characteristics and Conversion for Data
    //   Names
    // - ICD for the RPG to Class 1 User
+   //
+   // rangeMin is 2, not 0, for the six Level2 keys (BR/BV/SW/ZDR/PHI2/CC) --
+   // raw values 0/1 are reserved "below threshold"/"range folded" sentinel
+   // codes per the ICD, not real data. This must match the dataThreshold
+   // values in Level2ProductView::GetColorTableRange()'s per-product switch,
+   // which computes the live threshold-slider range from the same
+   // convention; the two were previously out of sync (rangeMin 0 here vs. 2
+   // there), producing a swatch preview that started two raw codes lower
+   // than what the same palette actually renders for live data.
    static const std::unordered_map<std::string, ColorTableConversions>
-      conversions {{"BR", {0u, 255u, 66.0f, 2.0f}},
-                   {"BV", {0u, 255u, 129.0f, 2.0f}},
-                   {"SW", {0u, 255u, 129.0f, 2.0f}},
-                   {"ZDR", {0u, 1058u, 418.0f, 32.0f}},
-                   {"PHI2", {0u, 1023u, 2.0f, 2.8361f}},
-                   {"CC", {0u, 255u, -60.5f, 300.0f}},
+      conversions {{"BR", {2u, 255u, 66.0f, 2.0f}},
+                   {"BV", {2u, 255u, 129.0f, 2.0f}},
+                   {"SW", {2u, 255u, 129.0f, 2.0f}},
+                   {"ZDR", {2u, 1058u, 418.0f, 32.0f}},
+                   {"PHI2", {2u, 1023u, 2.0f, 2.8361f}},
+                   {"CC", {2u, 255u, -60.5f, 300.0f}},
                    {"DOD", {0u, 255u, 128.0f, 1.5f}},
                    {"DSD", {0u, 255u, 128.0f, 1.5f}},
                    {"ET", {0u, 255u, 2.0f, 1.0f}},

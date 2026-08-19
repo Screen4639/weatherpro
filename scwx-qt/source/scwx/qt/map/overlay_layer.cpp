@@ -1,10 +1,12 @@
 #include <scwx/common/characters.hpp>
+#include <scwx/qt/config/radar_site.hpp>
 #include <scwx/qt/gl/draw/geo_icons.hpp>
 #include <scwx/qt/gl/draw/icons.hpp>
 #include <scwx/qt/gl/draw/rectangle.hpp>
 #include <scwx/qt/manager/font_manager.hpp>
 #include <scwx/qt/manager/position_manager.hpp>
 #include <scwx/qt/manager/resource_manager.hpp>
+#include <scwx/qt/manager/timeline_manager.hpp>
 #include <scwx/qt/map/map_settings.hpp>
 #include <scwx/qt/map/overlay_layer.hpp>
 #include <scwx/qt/settings/general_settings.hpp>
@@ -114,6 +116,9 @@ public:
    std::shared_ptr<manager::PositionManager> positionManager_ {
       manager::PositionManager::Instance()};
    QGeoPositionInfo currentPosition_ {};
+
+   std::shared_ptr<manager::TimelineManager> timelineManager_ {
+      manager::TimelineManager::Instance()};
 
    std::shared_ptr<gl::draw::Rectangle> activeBoxOuter_;
    std::shared_ptr<gl::draw::Rectangle> activeBoxInner_;
@@ -536,18 +541,47 @@ void OverlayLayer::Impl::RenderProductName(
                       ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
                          ImGuiWindowFlags_AlwaysAutoResize);
 
+         std::string label;
+
+         const std::shared_ptr<config::RadarSite> radarSite =
+            mapContext->radar_site();
+         if (radarSite != nullptr)
+         {
+            label += radarSite->id() + " ";
+         }
+
          if (elevation.has_value())
          {
             const std::string elevationString =
                (QString::number(*elevation, 'f', 1) +
                 common::Characters::DEGREE)
                   .toStdString();
-            ImGui::TextUnformatted(
-               fmt::format("{} ({})", productName, elevationString).c_str());
+            label += fmt::format("{} ({})", productName, elevationString);
          }
          else
          {
-            ImGui::TextUnformatted(productName.c_str());
+            label += productName;
+         }
+
+         ImGui::TextUnformatted(label.c_str());
+
+         // Adjusted-appearance indicator -- a small accent dot shown only
+         // when the currently displayed product's live appearance
+         // (intensity/contrast/brightness/opacity) has been adjusted away
+         // from calibrated defaults for this pane. Never rendered for a
+         // calibrated (default) product, so no permanent chrome is added
+         // for the common case.
+         if (!mapContext->appearance().IsDefault())
+         {
+            ImGui::SameLine();
+            ImGui::TextColored(ImVec4 {0.2f, 0.7f, 1.0f, 1.0f}, "\xe2\x97\x8f");
+            if (ImGui::BeginItemTooltip())
+            {
+               ImGui::TextUnformatted(
+                  "Display appearance adjusted from calibrated defaults for "
+                  "this product on this pane");
+               ImGui::EndTooltip();
+            }
          }
 
          ImGui::End();
@@ -618,6 +652,10 @@ void OverlayLayer::Impl::RenderProductDetails(
                    nullptr,
                    ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
                       ImGuiWindowFlags_AlwaysAutoResize);
+
+      const bool isLive =
+         timelineManager_->GetViewType() == types::MapTime::Live;
+      ImGui::TextUnformatted(isLive ? "LIVE" : "ARCHIVE");
 
       if (radarProductView != nullptr && ImGui::IsWindowHovered())
       {

@@ -8,7 +8,13 @@
 #include <scwx/qt/types/alert_types.hpp>
 #include <scwx/qt/types/qt_types.hpp>
 #include <scwx/qt/ui/alert_dialog.hpp>
+#include <scwx/awips/phenomenon.hpp>
+#include <scwx/awips/significance.hpp>
 #include <scwx/util/logger.hpp>
+
+#include <algorithm>
+
+#include <fmt/format.h>
 
 namespace scwx
 {
@@ -88,6 +94,79 @@ AlertDockWidget::~AlertDockWidget()
    delete ui;
 }
 
+int AlertDockWidget::ActiveAlertCount() const
+{
+   return p->proxyModel_->rowCount();
+}
+
+awips::ibw::ThreatCategory AlertDockWidget::MaxActiveThreatCategory() const
+{
+   awips::ibw::ThreatCategory maxCategory = awips::ibw::ThreatCategory::Base;
+
+   const int rowCount = p->proxyModel_->rowCount();
+   for (int row = 0; row < rowCount; ++row)
+   {
+      const QModelIndex sourceIndex =
+         p->proxyModel_->mapToSource(p->proxyModel_->index(
+            row, static_cast<int>(model::AlertModel::Column::ThreatCategory)));
+      const auto threatCategory = static_cast<awips::ibw::ThreatCategory>(
+         p->alertModel_->data(sourceIndex, types::SortRole).toInt());
+
+      maxCategory = std::max(maxCategory, threatCategory);
+   }
+
+   return maxCategory;
+}
+
+std::vector<types::AlertSummary>
+AlertDockWidget::ActiveAlertSummaries(std::size_t maxCount) const
+{
+   std::vector<types::AlertSummary> summaries {};
+
+   const int rowCount =
+      std::min(p->proxyModel_->rowCount(), static_cast<int>(maxCount));
+   summaries.reserve(static_cast<std::size_t>(std::max(rowCount, 0)));
+
+   for (int row = 0; row < rowCount; ++row)
+   {
+      const QModelIndex proxyIndex = p->proxyModel_->index(row, 0);
+      const QModelIndex sourceIndex =
+         p->proxyModel_->mapToSource(proxyIndex);
+      const types::TextEventKey key = p->alertModel_->key(sourceIndex);
+
+      const QModelIndex stateIndex = p->alertModel_->index(
+         sourceIndex.row(),
+         static_cast<int>(model::AlertModel::Column::State));
+      const std::string state =
+         p->alertModel_->data(stateIndex, Qt::DisplayRole)
+            .toString()
+            .toStdString();
+
+      const QModelIndex threatIndex = p->alertModel_->index(
+         sourceIndex.row(),
+         static_cast<int>(model::AlertModel::Column::ThreatCategory));
+      const auto threatCategory = static_cast<awips::ibw::ThreatCategory>(
+         p->alertModel_->data(threatIndex, types::SortRole).toInt());
+
+      std::string description =
+         fmt::format("{} {}",
+                     awips::GetPhenomenonText(key.phenomenon_),
+                     awips::GetSignificanceText(key.significance_));
+      if (!state.empty())
+      {
+         description += " - " + state;
+      }
+
+      summaries.push_back(types::AlertSummary {
+         .key            = key,
+         .description    = std::move(description),
+         .centroid       = p->alertModel_->centroid(key),
+         .threatCategory = threatCategory});
+   }
+
+   return summaries;
+}
+
 void AlertDockWidget::showEvent(QShowEvent* event)
 {
    if (p->mapUpdateDeferred_)
@@ -123,6 +202,22 @@ void AlertDockWidget::SelectAlert(const types::TextEventKey& key)
 
 void AlertDockWidgetImpl::ConnectSignals()
 {
+   connect(proxyModel_.get(),
+           &QAbstractItemModel::rowsInserted,
+           self_,
+           &AlertDockWidget::ActiveAlertsChanged);
+   connect(proxyModel_.get(),
+           &QAbstractItemModel::rowsRemoved,
+           self_,
+           &AlertDockWidget::ActiveAlertsChanged);
+   connect(proxyModel_.get(),
+           &QAbstractItemModel::modelReset,
+           self_,
+           &AlertDockWidget::ActiveAlertsChanged);
+   connect(proxyModel_.get(),
+           &QAbstractItemModel::layoutChanged,
+           self_,
+           &AlertDockWidget::ActiveAlertsChanged);
    connect(self_->ui->alertFilter,
            &QLineEdit::textChanged,
            proxyModel_.get(),
