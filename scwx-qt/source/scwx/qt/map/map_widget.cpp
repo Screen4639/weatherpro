@@ -357,6 +357,7 @@ public:
 
    std::vector<boost::signals2::scoped_connection> connections_ {};
    boost::signals2::scoped_connection              colorPaletteConnection_ {};
+   std::string                                     colorPaletteKey_ {};
 
    ImGuiContext* imGuiContext_;
    std::string   imGuiContextName_;
@@ -1077,6 +1078,11 @@ std::string MapWidget::GetColorTableUnits() const
    return {};
 }
 
+std::string MapWidget::GetColorPaletteKey() const
+{
+   return p->colorPaletteKey_;
+}
+
 void MapWidget::SetColorTableThreshold(std::optional<float> threshold)
 {
    auto radarProductView = p->context_->radar_product_view();
@@ -1211,6 +1217,7 @@ void MapWidget::SelectRadarProduct(common::RadarProductGroup group,
             (group == common::RadarProductGroup::Level2) ?
                common::GetLevel2Palette(common::GetLevel2Product(productName)) :
                common::GetLevel3Palette(productCode);
+         p->colorPaletteKey_ = palette;
 
          auto& paletteSetting =
             settings::PaletteSettings::Instance().palette(palette);

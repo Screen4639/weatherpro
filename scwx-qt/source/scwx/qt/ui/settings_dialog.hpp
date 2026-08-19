@@ -34,6 +34,12 @@ public:
                            QWidget*             parent = nullptr);
    ~SettingsDialog();
 
+   /**
+    * @brief Shows the dialog with the Palettes > Color Tables page selected
+    * -- the "More..." escape hatch from the quick palette picker popover.
+    */
+   void ShowPalettesTab();
+
 private:
    friend SettingsDialogImpl;
    std::unique_ptr<SettingsDialogImpl> p;

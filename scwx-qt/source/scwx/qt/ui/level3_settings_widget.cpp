@@ -74,6 +74,17 @@ public:
       thresholdLayout->addWidget(sliderWidget);
       layout_->addWidget(thresholdGroupBox_);
 
+      // Palette trigger (visual quick-picker popover). Placed before
+      // Appearance so the two "changed often, mid-event" color-quality
+      // triggers sit adjacent, matching the toolbox mockup order.
+      paletteGroupBox_    = new QGroupBox(tr("Palette"), self);
+      auto* paletteLayout = new QHBoxLayout(paletteGroupBox_);
+      paletteButton_       = new QToolButton(paletteGroupBox_);
+      paletteButton_->setText(tr("Palette..."));
+      paletteLayout->addWidget(paletteButton_);
+      paletteLayout->addStretch();
+      layout_->addWidget(paletteGroupBox_);
+
       // Appearance trigger (Intensity/Contrast/Brightness/Opacity popover).
       // Unlike Threshold, this is not gated on a valid numeric range -- it
       // applies to any loaded radar imagery.
@@ -87,6 +98,11 @@ public:
 
       thresholdGroupBox_->setVisible(false);
       // NOLINTEND(cppcoreguidelines-owning-memory) Qt takes care of this
+
+      QObject::connect(paletteButton_,
+                       &QToolButton::clicked,
+                       self_,
+                       &Level3SettingsWidget::OpenPalettePopover);
 
       QObject::connect(appearanceButton_,
                        &QToolButton::clicked,
@@ -129,6 +145,9 @@ public:
    QSlider*   thresholdSlider_ {};
    QLineEdit* thresholdValueEdit_ {};
    QLabel*    thresholdUnitsLabel_ {};
+
+   QGroupBox*   paletteGroupBox_ {};
+   QToolButton* paletteButton_ {};
 
    QGroupBox*   appearanceGroupBox_ {};
    QToolButton* appearanceButton_ {};
@@ -359,6 +378,11 @@ void Level3SettingsWidget::UpdateAppearanceIndicator(bool isAdjusted)
 {
    p->appearanceButton_->setText(isAdjusted ? tr("Appearance... *") :
                                               tr("Appearance..."));
+}
+
+void Level3SettingsWidget::UpdatePaletteIndicator(bool isCustom)
+{
+   p->paletteButton_->setText(isCustom ? tr("Palette... *") : tr("Palette..."));
 }
 
 } // namespace scwx::qt::ui

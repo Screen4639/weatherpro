@@ -27,6 +27,7 @@
 #include <scwx/qt/model/radar_site_model.hpp>
 #include <scwx/qt/settings/general_settings.hpp>
 #include <scwx/qt/settings/map_settings.hpp>
+#include <scwx/qt/settings/palette_settings.hpp>
 #include <scwx/qt/settings/product_settings.hpp>
 #include <scwx/qt/settings/ui_settings.hpp>
 #include <scwx/qt/ui/about_dialog.hpp>
@@ -44,6 +45,7 @@
 #include <scwx/qt/ui/level2_settings_widget.hpp>
 #include <scwx/qt/ui/level3_products_widget.hpp>
 #include <scwx/qt/ui/level3_settings_widget.hpp>
+#include <scwx/qt/ui/palette_picker_widget.hpp>
 #include <scwx/qt/ui/placefile_dialog.hpp>
 #include <scwx/qt/ui/marker_dialog.hpp>
 #include <scwx/qt/ui/radar_site_dialog.hpp>
@@ -294,6 +296,7 @@ public:
                            int16_t                   productCode);
    void ApplyStoredColorTableThreshold(map::MapWidget* mapWidget);
    void UpdateAppearanceIndicator();
+   void UpdatePaletteIndicator();
    void HandleMapPaneLinkViewToggled(std::size_t     mapIndex,
                                      map::MapWidget* map,
                                      bool            linked);
@@ -349,6 +352,7 @@ public:
    QPointer<ui::MapAnnotationDockWidget> mapAnnotationDock_ {};
    ui::AnimationDockWidget*              animationDockWidget_ {};
    ui::AppearancePopoverWidget*          appearancePopover_ {};
+   ui::PalettePickerWidget*              palettePickerWidget_ {};
    ui::AboutDialog*                      aboutDialog_ {};
    ui::ExportSettingsDialog*             exportSettingsDialog_ {};
    ui::GpsInfoDialog*                    gpsInfoDialog_ {};
@@ -586,6 +590,9 @@ MainWindow::MainWindow(QWidget* parent) :
 
    // Appearance Popover (Intensity/Contrast/Brightness/Opacity)
    p->appearancePopover_ = new ui::AppearancePopoverWidget(this);
+
+   // Palette Picker Popover (quick visual palette selection)
+   p->palettePickerWidget_ = new ui::PalettePickerWidget(this);
 
    // Timeline
    p->timelineGroup_       = new ui::CollapsibleGroup(tr("Timeline"), this);
@@ -3023,6 +3030,36 @@ void MainWindowImpl::ConnectOtherSignals()
                  UpdateAppearanceIndicator();
               }
            });
+   connect(level2SettingsWidget_,
+           &ui::Level2SettingsWidget::OpenPalettePopover,
+           mainWindow_,
+           [&]()
+           {
+              if (activeMap_ != nullptr)
+              {
+                 palettePickerWidget_->ShowFor(activeMap_->GetColorPaletteKey(),
+                                               QCursor::pos());
+              }
+           });
+   connect(level3SettingsWidget_,
+           &ui::Level3SettingsWidget::OpenPalettePopover,
+           mainWindow_,
+           [&]()
+           {
+              if (activeMap_ != nullptr)
+              {
+                 palettePickerWidget_->ShowFor(activeMap_->GetColorPaletteKey(),
+                                               QCursor::pos());
+              }
+           });
+   connect(palettePickerWidget_,
+           &ui::PalettePickerWidget::PaletteApplied,
+           mainWindow_,
+           [&]() { UpdatePaletteIndicator(); });
+   connect(palettePickerWidget_,
+           &ui::PalettePickerWidget::MoreRequested,
+           mainWindow_,
+           [&]() { settingsDialog_->ShowPalettesTab(); });
    connect(mainWindow_,
            &MainWindow::ActiveMapMoved,
            alertDockWidget_,
@@ -3413,6 +3450,24 @@ void MainWindowImpl::UpdateAppearanceIndicator()
    level3SettingsWidget_->UpdateAppearanceIndicator(isAdjusted);
 }
 
+void MainWindowImpl::UpdatePaletteIndicator()
+{
+   bool isCustom = false;
+
+   if (activeMap_ != nullptr)
+   {
+      const std::string key = activeMap_->GetColorPaletteKey();
+      if (!key.empty())
+      {
+         auto& variable = settings::PaletteSettings::Instance().palette(key);
+         isCustom        = (variable.GetValue() != variable.GetDefault());
+      }
+   }
+
+   level2SettingsWidget_->UpdatePaletteIndicator(isCustom);
+   level3SettingsWidget_->UpdatePaletteIndicator(isCustom);
+}
+
 void MainWindowImpl::SetActiveMap(map::MapWidget* mapWidget)
 {
    if (mapWidget != nullptr &&
@@ -3762,6 +3817,7 @@ void MainWindowImpl::UpdateRadarProductSettings()
       activeMap_->GetRadarWireframeEnabled());
 
    UpdateAppearanceIndicator();
+   UpdatePaletteIndicator();
 }
 
 void MainWindowImpl::UpdateRadarSite()

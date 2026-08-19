@@ -1,0 +1,99 @@
+#include <scwx/qt/util/color_table_preview.hpp>
+#include <scwx/common/color_table.hpp>
+
+#include <unordered_map>
+
+namespace scwx::qt::util
+{
+
+const std::array<std::pair<std::string, std::string>, 16>&
+GetColorTableTypes()
+{
+   static const std::array<std::pair<std::string, std::string>, 16> types {
+      std::pair {"BR", "BR"},
+      std::pair {"BV", "BV"},
+      std::pair {"SW", "SW"},
+      std::pair {"ZDR", "ZDR"},
+      std::pair {"PHI2", "KDP (L2)"},
+      std::pair {"CC", "CC"},
+      std::pair {"DOD", "DOD"},
+      std::pair {"DSD", "DSD"},
+      std::pair {"ET", "ET"},
+      std::pair {"HC", "HC"},
+      std::pair {"OHP", "OHP"},
+      std::pair {"PHI3", "KDP"},
+      std::pair {"SRV", "SRV"},
+      std::pair {"STP", "STP"},
+      std::pair {"VIL", "VIL"},
+      std::pair {"???", "Default"}};
+   return types;
+}
+
+std::string GetColorTableLabel(const std::string& key)
+{
+   for (const auto& type : GetColorTableTypes())
+   {
+      if (type.first == key)
+      {
+         return type.second;
+      }
+   }
+   return key;
+}
+
+const ColorTableConversions& GetColorTableConversions(const std::string& key)
+{
+   // Color table conversions for display, roughly based upon:
+   // - ICD for RDA-RPG: Data Moment Characteristics and Conversion for Data
+   //   Names
+   // - ICD for the RPG to Class 1 User
+   static const std::unordered_map<std::string, ColorTableConversions>
+      conversions {{"BR", {0u, 255u, 66.0f, 2.0f}},
+                   {"BV", {0u, 255u, 129.0f, 2.0f}},
+                   {"SW", {0u, 255u, 129.0f, 2.0f}},
+                   {"ZDR", {0u, 1058u, 418.0f, 32.0f}},
+                   {"PHI2", {0u, 1023u, 2.0f, 2.8361f}},
+                   {"CC", {0u, 255u, -60.5f, 300.0f}},
+                   {"DOD", {0u, 255u, 128.0f, 1.5f}},
+                   {"DSD", {0u, 255u, 128.0f, 1.5f}},
+                   {"ET", {0u, 255u, 2.0f, 1.0f}},
+                   {"HC", {10u, 160u, 0.0f, 1.0f}},
+                   {"OHP", {0u, 255u, 0.0f, 2.5f}},
+                   {"PHI3", {0u, 255u, 43.0f, 20.0f}},
+                   {"SRV", {0u, 255u, 128.0f, 2.0f}},
+                   {"STP", {0u, 255u, 0.0f, 1.25f}},
+                   {"VIL", {0u, 255u, 1.0f, 2.5f}},
+                   {"???", {0u, 15u, 0.0f, 1.0f}}};
+
+   auto it = conversions.find(key);
+   return (it != conversions.end()) ? it->second : conversions.at("???");
+}
+
+QImage GenerateColorTableImage(std::shared_ptr<common::ColorTable> colorTable,
+                               std::uint16_t                       min,
+                               std::uint16_t                       max,
+                               float                                offset,
+                               float                                scale)
+{
+   std::size_t width  = max - min + 1u;
+   std::size_t height = 1u;
+   QImage      image(static_cast<int>(width),
+                static_cast<int>(height),
+                QImage::Format::Format_ARGB32);
+
+   for (std::size_t i = min; i <= max; ++i)
+   {
+      const float               value = (i - offset) / scale;
+      boost::gil::rgba8_pixel_t pixel = colorTable->Color(value);
+      image.setPixel(static_cast<int>(i - min),
+                     0,
+                     qRgba(static_cast<int>(pixel[0]),
+                           static_cast<int>(pixel[1]),
+                           static_cast<int>(pixel[2]),
+                           static_cast<int>(pixel[3])));
+   }
+
+   return image;
+}
+
+} // namespace scwx::qt::util

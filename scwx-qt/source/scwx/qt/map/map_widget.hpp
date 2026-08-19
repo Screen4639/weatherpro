@@ -76,6 +76,13 @@ public:
    [[nodiscard]] std::string             GetColorTableUnits() const;
 
    /**
+    * @brief Gets the palette key (e.g. "BR", "PHI2") associated with the
+    * currently selected radar product on this pane. Empty if no product is
+    * currently loaded.
+    */
+   [[nodiscard]] std::string GetColorPaletteKey() const;
+
+   /**
     * @brief Gets the live appearance adjustment for the currently selected
     * radar product on this pane. Returns identity defaults if unadjusted.
     */

@@ -37,10 +37,19 @@ public:
     */
    void UpdateAppearanceIndicator(bool isAdjusted);
 
+   /**
+    * @brief Updates the palette trigger's non-default-state indicator.
+    *
+    * @param [in] isCustom Whether the active pane/product's palette
+    * currently differs from its built-in default file.
+    */
+   void UpdatePaletteIndicator(bool isCustom);
+
 signals:
    void ElevationSelected(float elevation);
    void ThresholdChanged(std::optional<float> threshold);
    void OpenAppearancePopover();
+   void OpenPalettePopover();
 
 private:
    std::shared_ptr<Level2SettingsWidgetImpl> p;

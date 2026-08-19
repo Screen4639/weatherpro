@@ -341,6 +341,7 @@ set(HDR_UI source/scwx/qt/ui/about_dialog.hpp
            source/scwx/qt/ui/map_annotation_dock_widget.hpp
            source/scwx/qt/ui/marker_dialog.hpp
            source/scwx/qt/ui/marker_settings_widget.hpp
+           source/scwx/qt/ui/palette_picker_widget.hpp
            source/scwx/qt/ui/progress_dialog.hpp
            source/scwx/qt/ui/radar_site_dialog.hpp
            source/scwx/qt/ui/serial_port_dialog.hpp
@@ -381,6 +382,7 @@ set(SRC_UI source/scwx/qt/ui/about_dialog.cpp
            source/scwx/qt/ui/map_annotation_dock_widget.cpp
            source/scwx/qt/ui/marker_dialog.cpp
            source/scwx/qt/ui/marker_settings_widget.cpp
+           source/scwx/qt/ui/palette_picker_widget.cpp
            source/scwx/qt/ui/progress_dialog.cpp
            source/scwx/qt/ui/radar_site_dialog.cpp
            source/scwx/qt/ui/settings_dialog.cpp
@@ -446,6 +448,7 @@ set(HDR_UI_WIDGETS source/scwx/qt/ui/widgets/focused_combo_box.hpp
                    source/scwx/qt/ui/widgets/imgui_button.hpp)
 set(SRC_UI_WIDGETS source/scwx/qt/ui/widgets/imgui_button.cpp)
 set(HDR_UTIL source/scwx/qt/util/color.hpp
+             source/scwx/qt/util/color_table_preview.hpp
              source/scwx/qt/util/file.hpp
              source/scwx/qt/util/geographic_lib.hpp
              source/scwx/qt/util/imgui.hpp
@@ -461,6 +464,7 @@ set(HDR_UTIL source/scwx/qt/util/color.hpp
              source/scwx/qt/util/time.hpp
              source/scwx/qt/util/tooltip.hpp)
 set(SRC_UTIL source/scwx/qt/util/color.cpp
+             source/scwx/qt/util/color_table_preview.cpp
              source/scwx/qt/util/file.cpp
              source/scwx/qt/util/geographic_lib.cpp
              source/scwx/qt/util/imgui.cpp

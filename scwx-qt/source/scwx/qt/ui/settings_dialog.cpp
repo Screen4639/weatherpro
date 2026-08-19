@@ -35,6 +35,7 @@
 #include <scwx/qt/ui/settings/unit_settings_widget.hpp>
 #include <scwx/qt/ui/wfo_dialog.hpp>
 #include <scwx/qt/util/color.hpp>
+#include <scwx/qt/util/color_table_preview.hpp>
 #include <scwx/qt/util/file.hpp>
 #include <scwx/util/logger.hpp>
 #include <scwx/util/threads.hpp>
@@ -64,53 +65,6 @@ namespace scwx::qt::ui
 
 static const std::string logPrefix_ = "scwx::qt::ui::settings_dialog";
 static const auto        logger_    = scwx::util::Logger::Create(logPrefix_);
-
-struct ColorTableConversions
-{
-   uint16_t rangeMin {0u};
-   uint16_t rangeMax {255u};
-   float    offset {0.0f};
-   float    scale {1.0f};
-};
-
-static const std::array<std::pair<std::string, std::string>, 16>
-   kColorTableTypes_ {std::pair {"BR", "BR"},
-                      std::pair {"BV", "BV"},
-                      std::pair {"SW", "SW"},
-                      std::pair {"ZDR", "ZDR"},
-                      std::pair {"PHI2", "KDP (L2)"},
-                      std::pair {"CC", "CC"},
-                      std::pair {"DOD", "DOD"},
-                      std::pair {"DSD", "DSD"},
-                      std::pair {"ET", "ET"},
-                      std::pair {"HC", "HC"},
-                      std::pair {"OHP", "OHP"},
-                      std::pair {"PHI3", "KDP"},
-                      std::pair {"SRV", "SRV"},
-                      std::pair {"STP", "STP"},
-                      std::pair {"VIL", "VIL"},
-                      std::pair {"???", "Default"}};
-
-// Color table conversions for display, roughly based upon:
-// - ICD for RDA-RPG: Data Moment Characteristics and Conversion for Data Names
-// - ICD for the RPG to Class 1 User
-static const std::unordered_map<std::string, ColorTableConversions>
-   kColorTableConversions_ {{"BR", {0u, 255u, 66.0f, 2.0f}},
-                            {"BV", {0u, 255u, 129.0f, 2.0f}},
-                            {"SW", {0u, 255u, 129.0f, 2.0f}},
-                            {"ZDR", {0u, 1058u, 418.0f, 32.0f}},
-                            {"PHI2", {0u, 1023u, 2.0f, 2.8361f}},
-                            {"CC", {0u, 255u, -60.5f, 300.0f}},
-                            {"DOD", {0u, 255u, 128.0f, 1.5f}},
-                            {"DSD", {0u, 255u, 128.0f, 1.5f}},
-                            {"ET", {0u, 255u, 2.0f, 1.0f}},
-                            {"HC", {10u, 160u, 0.0f, 1.0f}},
-                            {"OHP", {0u, 255u, 0.0f, 2.5f}},
-                            {"PHI3", {0u, 255u, 43.0f, 20.0f}},
-                            {"SRV", {0u, 255u, 128.0f, 2.0f}},
-                            {"STP", {0u, 255u, 0.0f, 1.25f}},
-                            {"VIL", {0u, 255u, 1.0f, 2.5f}},
-                            {"???", {0u, 15u, 0.0f, 1.0f}}};
 
 class SettingsDialogImpl
 {
@@ -219,12 +173,6 @@ public:
    void DiscardChanges();
    void ResetToDefault();
 
-   static QImage
-   GenerateColorTableImage(std::shared_ptr<common::ColorTable> colorTable,
-                           std::uint16_t                       min,
-                           std::uint16_t                       max,
-                           float                               offset,
-                           float                               scale);
    static void LoadColorTablePreview(const std::string& key,
                                      const std::string& value,
                                      QLabel*            imageLabel);
@@ -368,6 +316,19 @@ SettingsDialog::SettingsDialog(QMapLibre::Settings& mapSettings,
 SettingsDialog::~SettingsDialog()
 {
    delete ui;
+}
+
+void SettingsDialog::ShowPalettesTab()
+{
+   // "Palettes" is the second entry (row 1) in the navigation list; selecting
+   // it drives ui->stackedWidget via the currentRowChanged connection wired
+   // in ConnectSignals(). The "Color Tables" sub-tab is already the default
+   // (first) page of the Palettes tab's own QTabWidget.
+   static constexpr int kPalettesRow = 1;
+   ui->listWidget->setCurrentRow(kPalettesRow);
+   show();
+   raise();
+   activateWindow();
 }
 
 void SettingsDialogImpl::ConnectSignals()
@@ -1014,10 +975,11 @@ void SettingsDialogImpl::SetupPalettesColorTablesTab()
    QGridLayout* colorTableLayout =
       reinterpret_cast<QGridLayout*>(self_->ui->colorTableContents->layout());
 
-   colorTables_.reserve(kColorTableTypes_.size());
+   const auto& colorTableTypes = util::GetColorTableTypes();
+   colorTables_.reserve(colorTableTypes.size());
 
    int colorTableRow = 0;
-   for (auto& colorTableType : kColorTableTypes_)
+   for (auto& colorTableType : colorTableTypes)
    {
       QLabel*      imageLabel     = new QLabel(self_);
       QLineEdit*   lineEdit       = new QLineEdit(self_);
@@ -1521,34 +1483,6 @@ void SettingsDialogImpl::SetupHotkeysTab()
    settingsPages_.push_back(hotkeySettingsWidget_);
 }
 
-QImage SettingsDialogImpl::GenerateColorTableImage(
-   std::shared_ptr<common::ColorTable> colorTable,
-   std::uint16_t                       min,
-   std::uint16_t                       max,
-   float                               offset,
-   float                               scale)
-{
-   std::size_t width  = max - min + 1u;
-   std::size_t height = 1u;
-   QImage      image(static_cast<int>(width),
-                static_cast<int>(height),
-                QImage::Format::Format_ARGB32);
-
-   for (std::size_t i = min; i <= max; ++i)
-   {
-      const float               value = (i - offset) / scale;
-      boost::gil::rgba8_pixel_t pixel = colorTable->Color(value);
-      image.setPixel(static_cast<int>(i - min),
-                     0,
-                     qRgba(static_cast<int>(pixel[0]),
-                           static_cast<int>(pixel[1]),
-                           static_cast<int>(pixel[2]),
-                           static_cast<int>(pixel[3])));
-   }
-
-   return image;
-}
-
 void SettingsDialogImpl::LoadColorTablePreview(const std::string& key,
                                                const std::string& value,
                                                QLabel*            imageLabel)
@@ -1562,13 +1496,14 @@ void SettingsDialogImpl::LoadColorTablePreview(const std::string& key,
 
          if (colorTable->IsValid())
          {
-            auto&   conversions = kColorTableConversions_.at(key);
-            QPixmap image =
-               QPixmap::fromImage(GenerateColorTableImage(colorTable,
-                                                          conversions.rangeMin,
-                                                          conversions.rangeMax,
-                                                          conversions.offset,
-                                                          conversions.scale))
+            const auto& conversions = util::GetColorTableConversions(key);
+            QPixmap     image =
+               QPixmap::fromImage(
+                  util::GenerateColorTableImage(colorTable,
+                                                conversions.rangeMin,
+                                                conversions.rangeMax,
+                                                conversions.offset,
+                                                conversions.scale))
                   .scaled(64, 20);
             imageLabel->setPixmap(image);
 
