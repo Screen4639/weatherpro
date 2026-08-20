@@ -23,6 +23,7 @@
 #include <QTableWidget>
 #include <QToolButton>
 #include <QVBoxLayout>
+#include <QWheelEvent>
 
 namespace scwx
 {
@@ -41,7 +42,31 @@ constexpr int kColumnColor  = 1;
 constexpr int kColumnSolid  = 2;
 constexpr int kColumnRemove = 3;
 
-constexpr double kSpinRange = 1'000'000.0;
+constexpr double kSpinRange     = 1'000'000.0;
+constexpr int    kValueSpinWidth = 100;
+
+// A QDoubleSpinBox that only responds to the mouse wheel while it has
+// keyboard focus. Without this, simply scrolling the mouse wheel to move
+// through the stop table -- with no intent to edit anything -- silently
+// changes whatever value the cursor happens to be resting over.
+class NoScrollDoubleSpinBox : public QDoubleSpinBox
+{
+public:
+   using QDoubleSpinBox::QDoubleSpinBox;
+
+protected:
+   void wheelEvent(QWheelEvent* event) override
+   {
+      if (hasFocus())
+      {
+         QDoubleSpinBox::wheelEvent(event);
+      }
+      else
+      {
+         event->ignore();
+      }
+   }
+};
 
 QImage RasterizePreview(const std::shared_ptr<common::ColorTable>& colorTable,
                         float                                       minPhysical,
@@ -101,6 +126,14 @@ public:
       previewLabel_->setFixedHeight(24);
       previewLabel_->setFrameShape(QFrame::Shape::Box);
       previewLabel_->setFrameShadow(QFrame::Shadow::Plain);
+      // Stretch the (fixed-size) rasterized pixmap to fill the label at
+      // paint time, rather than re-rasterizing to the label's *current*
+      // width on every refresh -- the latter turns the label's own
+      // pixmap-driven sizeHint() into a function of its own current size,
+      // which can ratchet the dialog wider on every edit and never shrink
+      // it back (Qt grows a top-level window to fit an increased minimum
+      // size but never shrinks it when the minimum size decreases again).
+      previewLabel_->setScaledContents(true);
       layout->addWidget(previewLabel_);
 
       table_ = new QTableWidget(0, 4, self_);
@@ -110,6 +143,14 @@ public:
          kColumnValue, QHeaderView::ResizeMode::Stretch);
       table_->horizontalHeader()->setSectionResizeMode(
          kColumnColor, QHeaderView::ResizeMode::Stretch);
+      // Fixed (not content-driven) so these two never contribute to the
+      // dialog's minimum-size ratchet described above.
+      table_->horizontalHeader()->setSectionResizeMode(
+         kColumnSolid, QHeaderView::ResizeMode::Fixed);
+      table_->horizontalHeader()->resizeSection(kColumnSolid, 50);
+      table_->horizontalHeader()->setSectionResizeMode(
+         kColumnRemove, QHeaderView::ResizeMode::Fixed);
+      table_->horizontalHeader()->resizeSection(kColumnRemove, 40);
       table_->verticalHeader()->setVisible(false);
       layout->addWidget(table_);
 
@@ -159,10 +200,16 @@ public:
       const int row = table_->rowCount();
       table_->insertRow(row);
 
-      auto* valueSpin = new QDoubleSpinBox(table_);
+      auto* valueSpin = new NoScrollDoubleSpinBox(table_);
       valueSpin->setRange(-kSpinRange, kSpinRange);
       valueSpin->setDecimals(3);
       valueSpin->setValue(stop.value);
+      valueSpin->setFocusPolicy(Qt::StrongFocus);
+      // Fixed width so the displayed number's digit count can never grow
+      // the column's minimum size and, with it, ratchet the whole dialog
+      // wider -- Qt grows a top-level window to fit a larger minimum size
+      // but never shrinks it back down again.
+      valueSpin->setFixedWidth(kValueSpinWidth);
       table_->setCellWidget(row, kColumnValue, valueSpin);
 
       auto* colorButton = new QToolButton(table_);
@@ -286,10 +333,8 @@ public:
          const float minPhysical = (minRaw - offset) / scale;
          const float maxPhysical = (maxRaw - offset) / scale;
 
-         previewLabel_->setPixmap(
-            QPixmap::fromImage(
-               RasterizePreview(colorTable, minPhysical, maxPhysical))
-               .scaled(previewLabel_->width(), previewLabel_->height()));
+         previewLabel_->setPixmap(QPixmap::fromImage(
+            RasterizePreview(colorTable, minPhysical, maxPhysical)));
       }
       else
       {

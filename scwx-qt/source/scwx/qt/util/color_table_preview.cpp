@@ -41,6 +41,60 @@ std::string GetColorTableLabel(const std::string& key)
    return key;
 }
 
+std::string GetColorTableDescription(const std::string& key)
+{
+   static const std::unordered_map<std::string, std::string> descriptions {
+      {"BR",
+       "Reflectivity -- echo intensity, indicating precipitation location "
+       "and strength"},
+      {"BV", "Velocity -- radial wind speed toward or away from the radar"},
+      {"SW",
+       "Spectrum Width -- variability of velocity within a radar bin; "
+       "often used as a turbulence indicator"},
+      {"ZDR",
+       "Differential Reflectivity -- dual-pol; helps distinguish rain "
+       "from hail or snow by particle shape"},
+      {"PHI2",
+       "Specific Differential Phase (Level 2) -- dual-pol; used to "
+       "identify areas of heavy rain and hail"},
+      {"CC",
+       "Correlation Coefficient -- dual-pol; distinguishes precipitation "
+       "from non-meteorological returns (debris, birds, ground clutter)"},
+      {"DOD",
+       "Digital One-Hour Difference Accumulation -- change in one-hour "
+       "rainfall accumulation"},
+      {"DSD",
+       "Digital Storm Total Difference Accumulation -- change in "
+       "storm-total rainfall accumulation"},
+      {"ET",
+       "Echo Tops -- maximum height of detectable radar echo; higher "
+       "tops often indicate stronger storms"},
+      {"HC",
+       "Hydrometeor Classification -- dual-pol; classifies the type of "
+       "precipitation being detected (rain, hail, snow, etc.)"},
+      {"OHP",
+       "One-Hour Precipitation -- estimated rainfall accumulation over "
+       "the past hour"},
+      {"PHI3",
+       "Specific Differential Phase -- dual-pol; used to identify areas "
+       "of heavy rain and hail"},
+      {"SRV",
+       "Storm Relative Velocity -- velocity relative to storm motion; "
+       "used to spot rotation within a storm"},
+      {"STP",
+       "Storm Total Precipitation -- estimated rainfall accumulation "
+       "since the radar began tracking the storm"},
+      {"VIL",
+       "Vertically Integrated Liquid -- total liquid water in a "
+       "vertical column; a common hail/severe-storm indicator"},
+      {"???",
+       "Default -- generic palette used for products without a "
+       "dedicated color table"}};
+
+   auto it = descriptions.find(key);
+   return (it != descriptions.end()) ? it->second : std::string {};
+}
+
 const ColorTableConversions& GetColorTableConversions(const std::string& key)
 {
    // Color table conversions for display, roughly based upon:

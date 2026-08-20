@@ -48,6 +48,8 @@ public:
             QString::fromStdString(common::GetLevel2Name(product)));
          toolButton->setStatusTip(
             tr(common::GetLevel2Description(product).c_str()));
+         toolButton->setToolTip(
+            tr(common::GetLevel2Description(product).c_str()));
          layout_->addWidget(toolButton);
          productButtons_.push_back(toolButton);
 

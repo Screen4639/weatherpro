@@ -1003,8 +1003,16 @@ void SettingsDialogImpl::SetupPalettesColorTablesTab()
       imageLabel->setFrameShadow(QFrame::Shadow::Plain);
       imageLabel->setVisible(false);
 
-      colorTableLayout->addWidget(
-         new QLabel(colorTableType.second.c_str(), self_), colorTableRow, 0);
+      QLabel* colorTableNameLabel =
+         new QLabel(colorTableType.second.c_str(), self_);
+      const std::string colorTableDescription =
+         util::GetColorTableDescription(colorTableType.first);
+      if (!colorTableDescription.empty())
+      {
+         colorTableNameLabel->setToolTip(
+            QObject::tr(colorTableDescription.c_str()));
+      }
+      colorTableLayout->addWidget(colorTableNameLabel, colorTableRow, 0);
       colorTableLayout->addWidget(imageLabel, colorTableRow, 1);
       colorTableLayout->addWidget(lineEdit, colorTableRow, 2);
       colorTableLayout->addWidget(openFileButton, colorTableRow, 3);

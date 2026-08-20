@@ -46,6 +46,13 @@ const std::array<std::pair<std::string, std::string>, 16>& GetColorTableTypes();
 std::string GetColorTableLabel(const std::string& key);
 
 /**
+ * @brief Gets a plain-language description of what a palette key represents
+ * (e.g. "SRV" -> "Storm Relative Velocity -- ..."), suitable for a tooltip.
+ * Returns an empty string if the key is not one of the recognized types.
+ */
+std::string GetColorTableDescription(const std::string& key);
+
+/**
  * @brief Gets the value-range conversion used to rasterize a preview
  * gradient for a palette key. Falls back to the "???" (Default) entry if
  * the key is not recognized.

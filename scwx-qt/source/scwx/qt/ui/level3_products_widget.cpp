@@ -76,6 +76,8 @@ public:
             QString::fromStdString(common::GetLevel3CategoryName(category)));
          toolButton->setStatusTip(
             tr(common::GetLevel3CategoryDescription(category).c_str()));
+         toolButton->setToolTip(
+            tr(common::GetLevel3CategoryDescription(category).c_str()));
          toolButton->setPopupMode(QToolButton::MenuButtonPopup);
          productsLayout_->addWidget(toolButton);
          categoryButtons_.push_back(toolButton);
