@@ -102,6 +102,7 @@
     <addaction name="menuMapLayers"/>
     <addaction name="separator"/>
     <addaction name="actionFullScreen"/>
+    <addaction name="actionFocusMode"/>
    </widget>
    <widget class="QMenu" name="menuPanes">
     <property name="title">
@@ -574,6 +575,17 @@
    </property>
    <property name="text">
     <string>&amp;Full Screen</string>
+   </property>
+  </action>
+  <action name="actionFocusMode">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="text">
+    <string>F&amp;ocus Mode</string>
+   </property>
+   <property name="toolTip">
+    <string>Hide the toolbox, alerts, and status bar to concentrate on the radar display</string>
    </property>
   </action>
   <action name="actionRecreateMapLayout">

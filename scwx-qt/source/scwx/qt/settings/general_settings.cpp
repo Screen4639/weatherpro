@@ -83,6 +83,7 @@ public:
       screenCaptureFolder_.SetDefault(defaultScreenCaptureFolder);
       screenCaptureName_.SetDefault(defaultScreenCaptureName);
       screenCaptureOnRefresh_.SetDefault(false);
+      reduceBasemapProminence_.SetDefault(true);
       showMapAttribution_.SetDefault(true);
       showMapCenter_.SetDefault(false);
       showMapLogo_.SetDefault(true);
@@ -229,6 +230,8 @@ public:
       "process_module_warnings_enabled"};
    SettingsVariable<std::string> screenCaptureFolder_ {"screen_capture_folder"};
    SettingsVariable<std::string> screenCaptureName_ {"screen_capture_name"};
+   SettingsVariable<bool> reduceBasemapProminence_ {
+      "reduce_basemap_prominence"};
    SettingsVariable<bool> screenCaptureOnRefresh_ {"screen_capture_on_refresh"};
    SettingsVariable<bool> showMapAttribution_ {"show_map_attribution"};
    SettingsVariable<bool> showMapCenter_ {"show_map_center"};
@@ -426,6 +429,11 @@ SettingsVariable<std::string>& GeneralSettings::screen_capture_name() const
 SettingsVariable<bool>& GeneralSettings::screen_capture_on_refresh() const
 {
    return p->screenCaptureOnRefresh_;
+}
+
+SettingsVariable<bool>& GeneralSettings::reduce_basemap_prominence() const
+{
+   return p->reduceBasemapProminence_;
 }
 
 SettingsVariable<bool>& GeneralSettings::show_map_attribution() const

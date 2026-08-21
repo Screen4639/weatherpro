@@ -46,6 +46,7 @@ public:
    [[nodiscard]] SettingsVariable<std::string>&  positioning_plugin() const;
    [[nodiscard]] SettingsVariable<bool>&
    process_module_warnings_enabled() const;
+   [[nodiscard]] SettingsVariable<bool>& reduce_basemap_prominence() const;
    [[nodiscard]] SettingsVariable<std::string>& screen_capture_folder() const;
    [[nodiscard]] SettingsVariable<std::string>& screen_capture_name() const;
    [[nodiscard]] SettingsVariable<bool>& screen_capture_on_refresh() const;

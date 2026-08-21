@@ -1,4 +1,5 @@
 #include <scwx/common/characters.hpp>
+#include <scwx/common/vcp.hpp>
 #include <scwx/qt/config/radar_site.hpp>
 #include <scwx/qt/gl/draw/geo_icons.hpp>
 #include <scwx/qt/gl/draw/icons.hpp>
@@ -9,8 +10,13 @@
 #include <scwx/qt/manager/timeline_manager.hpp>
 #include <scwx/qt/map/map_settings.hpp>
 #include <scwx/qt/map/overlay_layer.hpp>
+#include <scwx/qt/settings/button_settings.hpp>
 #include <scwx/qt/settings/general_settings.hpp>
+#include <scwx/qt/settings/palette_settings.hpp>
+#include <scwx/qt/settings/radar_site_status_palette_settings.hpp>
+#include <scwx/qt/types/radar_site_types.hpp>
 #include <scwx/qt/types/texture_types.hpp>
+#include <scwx/qt/util/color.hpp>
 #include <scwx/qt/view/overlay_product_view.hpp>
 #include <scwx/qt/view/radar_product_view.hpp>
 #include <scwx/util/logger.hpp>
@@ -563,7 +569,44 @@ void OverlayLayer::Impl::RenderProductName(
             label += productName;
          }
 
+         // VCP, matching the reference-app top bars' inclusion of the
+         // scan strategy alongside product/elevation. Same source
+         // (RadarProductView::vcp()) and description helper
+         // (common::GetVcpDescription) already used by
+         // MainWindowImpl::UpdateVcp() for the toolbox/top-bar VCP
+         // display; 0 means no VCP is available for this pane yet.
+         const std::uint16_t vcp = radarProductView->vcp();
+         if (vcp != 0)
+         {
+            label += fmt::format(
+               " · VCP {}: {}", vcp, common::GetVcpDescription(vcp));
+         }
+
          ImGui::TextUnformatted(label.c_str());
+
+         // Radar-site status indicator -- a small dot, colored per the
+         // site's operational status (matching the coloring already used
+         // for on-map radar site markers), so a pane's radar health is
+         // glanceable without opening the site picker.
+         if (radarSite != nullptr)
+         {
+            const types::RadarSiteStatus siteStatus = radarSite->status();
+            auto&                        buttonSettings =
+               settings::PaletteSettings::Instance()
+                  .radar_site_status_palette(siteStatus)
+                  .button();
+
+            ImGui::SameLine();
+            ImGui::TextColored(
+               util::color::ToImVec4(buttonSettings.GetButtonColorRgba8()),
+               "\xe2\x97\x8f");
+            if (ImGui::BeginItemTooltip())
+            {
+               ImGui::TextUnformatted(
+                  types::GetRadarSiteStatusLongName(siteStatus).c_str());
+               ImGui::EndTooltip();
+            }
+         }
 
          // Adjusted-appearance indicator -- a small accent dot shown only
          // when the currently displayed product's live appearance

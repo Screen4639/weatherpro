@@ -55,6 +55,10 @@ static const std::unordered_map<Hotkey, std::string> hotkeyShortName_ {
    {Hotkey::TimelineStepNext, "timeline_step_next"},
    {Hotkey::TimelineStepEnd, "timeline_step_end"},
    {Hotkey::ToggleFullScreen, "toggle_full_screen"},
+   {Hotkey::ToggleFocusMode, "toggle_focus_mode"},
+   {Hotkey::OpenRadarSiteSelector, "open_radar_site_selector"},
+   {Hotkey::OpenProductSelector, "open_product_selector"},
+   {Hotkey::ToggleControlDock, "toggle_control_dock"},
    {Hotkey::Unknown, "?"}};
 
 static const std::unordered_map<Hotkey, std::string> hotkeyLongName_ {
@@ -100,6 +104,10 @@ static const std::unordered_map<Hotkey, std::string> hotkeyLongName_ {
    {Hotkey::TimelineStepNext, "Timeline Step Next"},
    {Hotkey::TimelineStepEnd, "Timeline Step End"},
    {Hotkey::ToggleFullScreen, "Toggle Full Screen"},
+   {Hotkey::ToggleFocusMode, "Toggle Focus Mode"},
+   {Hotkey::OpenRadarSiteSelector, "Open Radar Site Selector"},
+   {Hotkey::OpenProductSelector, "Open Product Selector"},
+   {Hotkey::ToggleControlDock, "Toggle Radar Controls Dock"},
    {Hotkey::Unknown, "?"}};
 
 SCWX_GET_ENUM(Hotkey, GetHotkeyFromShortName, hotkeyShortName_)

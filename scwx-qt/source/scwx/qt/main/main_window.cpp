@@ -36,6 +36,7 @@
 #include <scwx/qt/ui/animation_dock_widget.hpp>
 #include <scwx/qt/ui/appearance_popover_widget.hpp>
 #include <scwx/qt/ui/collapsible_group.hpp>
+#include <scwx/qt/ui/control_dock_widget.hpp>
 #include <scwx/qt/ui/export_settings_dialog.hpp>
 #include <scwx/qt/ui/flow_layout.hpp>
 #include <scwx/qt/ui/gps_info_dialog.hpp>
@@ -51,7 +52,9 @@
 #include <scwx/qt/ui/marker_dialog.hpp>
 #include <scwx/qt/ui/radar_site_dialog.hpp>
 #include <scwx/qt/ui/radar_site_quick_switch_widget.hpp>
+#include <scwx/qt/ui/radar_toolbox_rail_widget.hpp>
 #include <scwx/qt/ui/settings_dialog.hpp>
+#include <scwx/qt/ui/top_bar_widget.hpp>
 #include <scwx/qt/ui/update_dialog.hpp>
 #include <scwx/qt/ui/import/import_settings_wizard.hpp>
 #include <scwx/common/characters.hpp>
@@ -77,6 +80,7 @@
 #include <QCursor>
 #include <QDesktopServices>
 #include <QDialog>
+#include <QDockWidget>
 #include <QFileDialog>
 #include <QGuiApplication>
 #include <QJsonArray>
@@ -94,6 +98,7 @@
 #include <QSplitter>
 #include <QTimer>
 #include <QToolButton>
+#include <QVBoxLayout>
 #include <QWindow>
 
 namespace scwx::qt::main
@@ -351,11 +356,16 @@ public:
 
    ui::AlertDockWidget*                  alertDockWidget_ {};
    QPointer<ui::MapAnnotationDockWidget> mapAnnotationDock_ {};
+   QDockWidget*                          timelineDock_ {};
    ui::AnimationDockWidget*              animationDockWidget_ {};
+   ui::ControlDockWidget*                controlDockWidget_ {};
+   QWidget*                              bottomBarWidget_ {};
    ui::AppearancePopoverWidget*          appearancePopover_ {};
    ui::PalettePickerWidget*              palettePickerWidget_ {};
    ui::RadarSiteQuickSwitchWidget*       radarSiteQuickSwitchWidget_ {};
    ui::AlertBadgeWidget*                 alertBadgeWidget_ {};
+   ui::TopBarWidget*                     topBarWidget_ {};
+   ui::RadarToolboxRailWidget*           radarToolboxRail_ {};
    ui::AboutDialog*                      aboutDialog_ {};
    ui::ExportSettingsDialog*             exportSettingsDialog_ {};
    ui::GpsInfoDialog*                    gpsInfoDialog_ {};
@@ -378,6 +388,9 @@ public:
    QRect            priorFullScreenGeometry_ {};
    Qt::WindowStates priorFullScreenWindowState_ {};
 #endif
+
+   bool focusModeToolboxWasVisible_ {true};
+   bool focusModeAlertDockWasVisible_ {true};
 
    std::shared_ptr<manager::AlertManager>  alertManager_;
    std::shared_ptr<manager::HotkeyManager> hotkeyManager_ {
@@ -500,6 +513,10 @@ MainWindow::MainWindow(QWidget* parent) :
    p->alertDockWidget_->toggleViewAction()->setText(tr("&Alerts"));
    ui->actionAlerts->setVisible(false);
 
+   // ui->menuView->insertAction(ui->actionGpsInfo,
+   //                            p->timelineDock_->toggleViewAction());
+   // p->timelineDock_->toggleViewAction()->setText(tr("&Radar Controls"));
+
    ui->menuDebug->menuAction()->setVisible(
       settings::GeneralSettings::Instance().debug_enabled().GetValue());
 
@@ -578,6 +595,111 @@ MainWindow::MainWindow(QWidget* parent) :
       p->level3SettingsGroup_);
    p->level3SettingsGroup_->setVisible(false);
 
+   // Radar Toolbox Icon Rail -- restructures radarToolboxDockContents from
+   // a single vertical scroll-area layout into a slim icon rail + the
+   // existing scroll area, side by side (VS-Code-activity-bar style). The
+   // existing radarToolboxScrollArea and everything inside it is reused
+   // completely unmodified; only the outer layout changes from vertical
+   // to horizontal, done here in code (not in the .ui file) to match how
+   // TopBarWidget/ControlDockWidget were already added.
+   {
+      QLayout* oldToolboxLayout = ui->radarToolboxDockContents->layout();
+      oldToolboxLayout->removeWidget(ui->radarToolboxScrollArea);
+      delete oldToolboxLayout;
+
+      auto* toolboxLayout = new QHBoxLayout(ui->radarToolboxDockContents);
+      toolboxLayout->setContentsMargins(2, 2, 2, 2);
+      toolboxLayout->setSpacing(2);
+
+      p->radarToolboxRail_ = new ui::RadarToolboxRailWidget(this);
+      toolboxLayout->addWidget(p->radarToolboxRail_);
+
+      auto* railSeparator = new QFrame(this);
+      railSeparator->setFrameShape(QFrame::Shape::VLine);
+      railSeparator->setFrameShadow(QFrame::Shadow::Sunken);
+      toolboxLayout->addWidget(railSeparator);
+
+      toolboxLayout->addWidget(ui->radarToolboxScrollArea, 1);
+   }
+
+   // The site/location/VCP labels and the home/presets/select buttons in
+   // radarInfoFrame are all now superseded: site+VCP by TopBarWidget
+   // (Phase A), home by TopBarWidget's new home button (just below), and
+   // presets/select by TopBarWidget's site-label click (which opens the
+   // quick-switch popover, whose "More..." already reaches the full
+   // RadarSiteDialog) -- so the whole frame can be hidden with no loss of
+   // reachable capability.
+   ui->radarInfoFrame->setVisible(false);
+
+   QMenu* railToolsMenu = new QMenu(p->radarToolboxRail_->ToolsButton());
+   railToolsMenu->addAction(ui->actionPlacefileManager);
+   railToolsMenu->addAction(ui->actionMarkerManager);
+   p->radarToolboxRail_->ToolsButton()->setMenu(railToolsMenu);
+
+   connect(p->radarToolboxRail_,
+           &ui::RadarToolboxRailWidget::ProductsPageToggled,
+           this,
+           [this](bool checked)
+           {
+              if (checked)
+              {
+                 ui->radarToolboxDock->setVisible(true);
+                 ui->radarToolboxDock->raise();
+                 p->mapSettingsGroup_->SetExpanded(false);
+                 const bool isLevel2 =
+                    p->activeMap_ != nullptr &&
+                    p->activeMap_->GetRadarProductGroup() ==
+                       common::RadarProductGroup::Level2;
+                 if (isLevel2)
+                 {
+                    p->level2ProductsGroup_->SetExpanded(true);
+                 }
+                 else
+                 {
+                    p->level3ProductsGroup_->SetExpanded(true);
+                 }
+              }
+              else
+              {
+                 p->level2ProductsGroup_->SetExpanded(false);
+                 p->level3ProductsGroup_->SetExpanded(false);
+              }
+           });
+   connect(p->radarToolboxRail_,
+           &ui::RadarToolboxRailWidget::MapPageToggled,
+           this,
+           [this](bool checked)
+           {
+              if (checked)
+              {
+                 ui->radarToolboxDock->setVisible(true);
+                 ui->radarToolboxDock->raise();
+                 p->level2ProductsGroup_->SetExpanded(false);
+                 p->level3ProductsGroup_->SetExpanded(false);
+                 p->mapSettingsGroup_->SetExpanded(true);
+              }
+              else
+              {
+                 p->mapSettingsGroup_->SetExpanded(false);
+              }
+           });
+   connect(p->radarToolboxRail_,
+           &ui::RadarToolboxRailWidget::LayersRequested,
+           this,
+           [this]() { ui->actionLayerManager->trigger(); });
+   connect(p->radarToolboxRail_,
+           &ui::RadarToolboxRailWidget::AlertsRequested,
+           this,
+           [this]()
+           {
+              p->alertDockWidget_->show();
+              p->alertDockWidget_->raise();
+           });
+   connect(p->radarToolboxRail_,
+           &ui::RadarToolboxRailWidget::SettingsRequested,
+           this,
+           [this]() { ui->actionSettings->trigger(); });
+
    // Appearance Popover (Intensity/Contrast/Brightness/Opacity)
    p->appearancePopover_ = new ui::AppearancePopoverWidget(this);
 
@@ -587,12 +709,148 @@ MainWindow::MainWindow(QWidget* parent) :
    // Radar Site Quick-Switch Popover (nearest/favorites)
    p->radarSiteQuickSwitchWidget_ = new ui::RadarSiteQuickSwitchWidget(this);
 
-   // Timeline
+   // Timeline (kept in its original CollapsibleGroup-in-toolbox placement).
+   //
+   // NOTE: A "Radar Controls" bottom dock -- a bare QDockWidget wrapping
+   // AnimationDockWidget plus a ControlDockWidget button row (Site/
+   // Product/Palette/Appearance/Layers/Tools/Settings), intended to
+   // promote the timeline out of the toolbox per the redesign spec -- was
+   // implemented and extensively tested, but reproducibly triggers a
+   // native access-violation crash (in Qt6Widgets.dll) after roughly
+   // 10-120+ seconds of runtime, confirmed via long-duration (150-240s)
+   // soak tests. The crash occurs even with the dock's contents reduced
+   // to nothing and placed in an otherwise-empty dock area, and persists
+   // whether or not TopBarWidget/ControlDockWidget are also present --
+   // the one change that reliably restores stability is removing the new
+   // QDockWidget entirely and keeping AnimationDockWidget in its
+   // original container. Root cause not identified (suspected Qt/
+   // Windows-native-style dock-widget layout negotiation issue specific
+   // to this app's window chrome). TopBarWidget and ControlDockWidget
+   // are disabled below pending further investigation; see the session
+   // report for full details.
    p->timelineGroup_       = new ui::CollapsibleGroup(tr("Timeline"), this);
    p->animationDockWidget_ = new ui::AnimationDockWidget(this);
    p->timelineGroup_->GetContentsLayout()->addWidget(p->animationDockWidget_);
    ui->radarToolboxScrollAreaContents->layout()->addWidget(p->timelineGroup_);
    p->animationDockWidget_->UpdateTimeZone(defaultTimeZone);
+
+   // Bottom bar (ControlDockWidget + pane-layout-preset icons), hosted as a
+   // permanent status bar widget -- NOT a QDockWidget -- specifically to
+   // avoid the crash described in the note above. QStatusBar::
+   // addPermanentWidget is the same, already-proven-safe container
+   // AlertBadgeWidget used before it moved into TopBarWidget.
+   p->controlDockWidget_ = new ui::ControlDockWidget(this);
+
+   QMenu* toolsMenu = new QMenu(p->controlDockWidget_->ToolsButton());
+   toolsMenu->addAction(ui->actionPlacefileManager);
+   toolsMenu->addAction(ui->actionMarkerManager);
+   p->controlDockWidget_->ToolsButton()->setMenu(toolsMenu);
+
+   connect(p->controlDockWidget_,
+           &ui::ControlDockWidget::SiteRequested,
+           this,
+           [this]()
+           {
+              std::string currentSiteId {};
+              if (p->activeMap_ != nullptr)
+              {
+                 auto radarSite = p->activeMap_->GetRadarSite();
+                 if (radarSite != nullptr)
+                 {
+                    currentSiteId = radarSite->id();
+                 }
+              }
+
+              p->radarSiteQuickSwitchWidget_->ShowFor(currentSiteId,
+                                                      QCursor::pos());
+           });
+   connect(p->controlDockWidget_,
+           &ui::ControlDockWidget::ProductRequested,
+           this,
+           [this]()
+           {
+              ui->radarToolboxDock->setVisible(true);
+              ui->radarToolboxDock->raise();
+              const bool isLevel2 =
+                 p->activeMap_ != nullptr &&
+                 p->activeMap_->GetRadarProductGroup() ==
+                    common::RadarProductGroup::Level2;
+              if (isLevel2)
+              {
+                 p->level2ProductsGroup_->SetExpanded(true);
+              }
+              else
+              {
+                 p->level3ProductsGroup_->SetExpanded(true);
+              }
+           });
+   connect(p->controlDockWidget_,
+           &ui::ControlDockWidget::PaletteRequested,
+           this,
+           [this]()
+           {
+              if (p->activeMap_ != nullptr)
+              {
+                 p->palettePickerWidget_->ShowFor(
+                    p->activeMap_->GetColorPaletteKey(), QCursor::pos());
+              }
+           });
+   connect(p->controlDockWidget_,
+           &ui::ControlDockWidget::AppearanceRequested,
+           this,
+           [this]()
+           {
+              if (p->activeMap_ != nullptr)
+              {
+                 p->appearancePopover_->SetAppearance(
+                    p->activeMap_->GetAppearance());
+                 p->appearancePopover_->ShowAt(QCursor::pos());
+              }
+           });
+   connect(p->controlDockWidget_,
+           &ui::ControlDockWidget::LayersRequested,
+           this,
+           [this]() { ui->actionLayerManager->trigger(); });
+   connect(p->controlDockWidget_,
+           &ui::ControlDockWidget::SettingsRequested,
+           this,
+           [this]() { ui->actionSettings->trigger(); });
+
+   // Pane-layout-preset row -- plain QToolButtons bound to the existing,
+   // already-wired actionPanesNxN QActions (checked-state sync via
+   // UpdatePanesPresetSelection() keeps working unmodified; no new
+   // pane-layout logic is introduced here). No dedicated grid-pattern
+   // icon asset exists in the current icon set, so these remain compact
+   // text buttons (matching the actions' own text) rather than icon-only.
+   QWidget*     paneLayoutWidget = new QWidget(this);
+   QHBoxLayout* paneLayoutLayout = new QHBoxLayout(paneLayoutWidget);
+   paneLayoutLayout->setContentsMargins(0, 0, 0, 0);
+   paneLayoutLayout->setSpacing(2);
+   for (QAction* paneAction : {ui->actionPanes1x1,
+                               ui->actionPanes1x2,
+                               ui->actionPanes2x1,
+                               ui->actionPanes2x2,
+                               ui->actionPanes3x3})
+   {
+      auto* button = new QToolButton(paneLayoutWidget);
+      button->setDefaultAction(paneAction);
+      button->setAutoRaise(true);
+      paneLayoutLayout->addWidget(button);
+   }
+
+   p->bottomBarWidget_ = new QWidget(this);
+   auto* bottomBarLayout = new QHBoxLayout(p->bottomBarWidget_);
+   bottomBarLayout->setContentsMargins(0, 0, 0, 0);
+   bottomBarLayout->setSpacing(8);
+   bottomBarLayout->addWidget(p->controlDockWidget_);
+
+   auto* bottomBarSeparator = new QFrame(p->bottomBarWidget_);
+   bottomBarSeparator->setFrameShape(QFrame::Shape::VLine);
+   bottomBarSeparator->setFrameShadow(QFrame::Shadow::Sunken);
+   bottomBarLayout->addWidget(bottomBarSeparator);
+
+   bottomBarLayout->addWidget(paneLayoutWidget);
+   ui->statusbar->addPermanentWidget(p->bottomBarWidget_);
 
    // Reset toolbox spacer at the bottom
    ui->radarToolboxScrollAreaContents->layout()->removeItem(
@@ -600,12 +858,48 @@ MainWindow::MainWindow(QWidget* parent) :
    ui->radarToolboxScrollAreaContents->layout()->addItem(
       ui->radarToolboxSpacer);
 
+   // TopBarWidget (compact status strip for the menu bar corner). See the
+   // "Radar Controls" note above for the crash-investigation history: the
+   // confirmed culprit was a new bare QDockWidget, not TopBarWidget itself,
+   // which was never conclusively proven guilty in isolation. Re-enabled
+   // here, alone (no data wiring yet), specifically to isolate-soak-test it
+   // per that investigation's own recommendation before wiring it up.
+   p->topBarWidget_ = new ui::TopBarWidget(this);
+   ui->menubar->setCornerWidget(p->topBarWidget_, Qt::TopRightCorner);
+
+   connect(p->topBarWidget_,
+           &ui::TopBarWidget::SiteInfoClicked,
+           this,
+           [this]()
+           {
+              std::string currentSiteId {};
+              if (p->activeMap_ != nullptr)
+              {
+                 auto radarSite = p->activeMap_->GetRadarSite();
+                 if (radarSite != nullptr)
+                 {
+                    currentSiteId = radarSite->id();
+                 }
+              }
+
+              p->radarSiteQuickSwitchWidget_->ShowFor(currentSiteId,
+                                                      QCursor::pos());
+           });
+   connect(p->topBarWidget_,
+           &ui::TopBarWidget::HomeRequested,
+           this,
+           &MainWindow::on_radarSiteHomeButton_clicked);
+
    // Status Bar
    QWidget* statusBarWidget = new QWidget(this);
 
+   // AlertBadgeWidget lives in TopBarWidget's contents area (top-right of
+   // the window), not the status bar -- this is what makes the popover's
+   // downward-opening anchor (see AlertBadgeWidget) correct.
    p->alertBadgeWidget_ =
       new ui::AlertBadgeWidget(p->alertDockWidget_, this);
-   ui->statusbar->addPermanentWidget(p->alertBadgeWidget_);
+   p->topBarWidget_->GetContentsLayout()->addWidget(p->alertBadgeWidget_);
+   p->topBarWidget_->NotifyLayoutChanged();
 
    p->coordinateLabel_ = new QLabel(this);
    p->coordinateLabel_->setFrameShape(QFrame::Shape::Box);
@@ -1000,6 +1294,29 @@ void MainWindow::on_actionFullScreen_triggered(bool checked)
 #else
       setWindowState(windowState() & ~Qt::WindowFullScreen);
 #endif
+   }
+}
+
+void MainWindow::on_actionFocusMode_triggered(bool checked)
+{
+   // Hides the chrome around the radar (toolbox, alert dock, status bar)
+   // while keeping the top bar -- the essential site/product/live/alert
+   // status -- visible, per the "radar-focused" workflow. This does not
+   // touch fullscreen/window state, so it composes with actionFullScreen.
+   if (checked)
+   {
+      p->focusModeToolboxWasVisible_   = ui->radarToolboxDock->isVisible();
+      p->focusModeAlertDockWasVisible_ = p->alertDockWidget_->isVisible();
+
+      ui->radarToolboxDock->setVisible(false);
+      p->alertDockWidget_->setVisible(false);
+      ui->statusbar->setVisible(false);
+   }
+   else
+   {
+      ui->radarToolboxDock->setVisible(p->focusModeToolboxWasVisible_);
+      p->alertDockWidget_->setVisible(p->focusModeAlertDockWasVisible_);
+      ui->statusbar->setVisible(true);
    }
 }
 
@@ -2792,6 +3109,10 @@ void MainWindowImpl::ConnectAnimationSignals()
            animationDockWidget_,
            &ui::AnimationDockWidget::UpdateLiveState);
    connect(timelineManager_.get(),
+           &manager::TimelineManager::ViewTypeUpdated,
+           topBarWidget_,
+           &ui::TopBarWidget::UpdateLiveState);
+   connect(timelineManager_.get(),
            &manager::TimelineManager::LiveStateUpdated,
            [this](bool isLive)
            {
@@ -2872,6 +3193,31 @@ void MainWindowImpl::ConnectOtherSignals()
               {
                  mainWindow_->ui->actionFullScreen->trigger();
               }
+              else if (hotkey == types::Hotkey::ToggleFocusMode)
+              {
+                 mainWindow_->ui->actionFocusMode->trigger();
+              }
+              else if (hotkey == types::Hotkey::OpenRadarSiteSelector)
+              {
+                 std::string currentSiteId {};
+                 if (activeMap_ != nullptr)
+                 {
+                    auto radarSite = activeMap_->GetRadarSite();
+                    if (radarSite != nullptr)
+                    {
+                       currentSiteId = radarSite->id();
+                    }
+                 }
+
+                 radarSiteQuickSwitchWidget_->ShowFor(currentSiteId,
+                                                      QCursor::pos());
+              }
+              else if (hotkey == types::Hotkey::ToggleControlDock)
+              {
+                 bottomBarWidget_->setVisible(!bottomBarWidget_->isVisible());
+              }
+              // OpenProductSelector remains inert until Phase E's icon
+              // rail (Products page) is built.
            });
    connect(qApp,
            &QApplication::focusChanged,
@@ -3823,6 +4169,11 @@ void MainWindowImpl::UpdateRadarSite()
       mainWindow_->ui->radarLocationLabel->setText(
          radarSite->location_name().c_str());
 
+      topBarWidget_->SetSiteInfo(QString::fromStdString(radarSite->id()),
+                                 QString::fromStdString(
+                                    radarSite->location_name()),
+                                 radarSite->status());
+
       timelineManager_->SetRadarSite(radarSite->id());
 
       mainWindow_->ui->saveRadarProductsButton->setVisible(radarSite->id() ==
@@ -3835,6 +4186,8 @@ void MainWindowImpl::UpdateRadarSite()
       mainWindow_->ui->radarSiteValueLabel->setVisible(false);
       mainWindow_->ui->radarLocationLabel->setVisible(false);
       mainWindow_->ui->saveRadarProductsButton->setVisible(false);
+
+      topBarWidget_->ClearSiteInfo();
 
       timelineManager_->SetRadarSite("");
    }
@@ -3860,12 +4213,17 @@ void MainWindowImpl::UpdateVcp()
       mainWindow_->ui->vcpValueLabel->setText(QString::number(vcp));
       mainWindow_->ui->vcpDescriptionLabel->setText(
          tr(common::GetVcpDescription(vcp).c_str()));
+
+      topBarWidget_->SetVcp(
+         vcp, tr(common::GetVcpDescription(vcp).c_str()));
    }
    else
    {
       mainWindow_->ui->vcpLabel->setVisible(false);
       mainWindow_->ui->vcpValueLabel->setVisible(false);
       mainWindow_->ui->vcpDescriptionLabel->setVisible(false);
+
+      topBarWidget_->ClearVcp();
    }
 }
 

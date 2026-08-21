@@ -55,10 +55,14 @@ enum class Hotkey
    TimelineStepNext,
    TimelineStepEnd,
    ToggleFullScreen,
+   ToggleFocusMode,
+   OpenRadarSiteSelector,
+   OpenProductSelector,
+   ToggleControlDock,
    Unknown
 };
 typedef scwx::util::
-   Iterator<Hotkey, Hotkey::AddLocationMarker, Hotkey::ToggleFullScreen>
+   Iterator<Hotkey, Hotkey::AddLocationMarker, Hotkey::ToggleControlDock>
       HotkeyIterator;
 
 Hotkey             GetHotkeyFromShortName(const std::string& name);

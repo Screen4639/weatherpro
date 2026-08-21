@@ -167,6 +167,53 @@ QString FormatMeasurementDistance(double meters)
       .arg(QString::fromStdString(abbrev));
 }
 
+// Best-effort, provider-agnostic de-emphasis of minor basemap detail (minor
+// roads, administrative boundaries, and place/POI labels) so radar data and
+// major geographic context remain the strongest visual elements, per the
+// radar-first map hierarchy. Layer IDs are not standardized across style
+// providers (Mapbox Streets vs. the OpenMapTiles schema used by MapTiler/
+// OpenFreeMap), so this matches on common naming substrings rather than
+// exact IDs; a provider/style whose layer names don't match simply keeps
+// its default appearance (fails silently, never breaks rendering).
+void DeemphasizeMinorBasemapLayers(const std::shared_ptr<QMapLibre::Map>& map,
+                                   const QVector<QString>& styleLayers)
+{
+   static const QStringList kMinorLayerKeywords {"road",
+                                                  "street",
+                                                  "highway",
+                                                  "transportation",
+                                                  "boundary",
+                                                  "admin",
+                                                  "border",
+                                                  "label",
+                                                  "place",
+                                                  "poi",
+                                                  "text"};
+   static const QStringList kOpacityProperties {
+      "line-opacity", "fill-opacity", "text-opacity", "icon-opacity"};
+
+   // NOLINTNEXTLINE(cppcoreguidelines-avoid-magic-numbers)
+   static constexpr double kMinorLayerOpacity = 0.55;
+
+   for (const QString& layerId : styleLayers)
+   {
+      const bool isMinorLayer = std::ranges::any_of(
+         kMinorLayerKeywords,
+         [&layerId](const QString& keyword)
+         { return layerId.contains(keyword, Qt::CaseInsensitive); });
+
+      if (!isMinorLayer)
+      {
+         continue;
+      }
+
+      for (const QString& property : kOpacityProperties)
+      {
+         map->setPaintProperty(layerId, property, kMinorLayerOpacity);
+      }
+   }
+}
+
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,cppcoreguidelines-owning-memory)
 } // namespace
 
@@ -2712,6 +2759,13 @@ void MapWidget::mapChanged(QMapLibre::Map::MapChange mapChange)
 void MapWidgetImpl::UpdateLoadedStyle()
 {
    styleLayers_ = map_->layerIds();
+
+   if (settings::GeneralSettings::Instance()
+          .reduce_basemap_prominence()
+          .GetValue())
+   {
+      DeemphasizeMinorBasemapLayers(map_, styleLayers_);
+   }
 }
 
 void MapWidgetImpl::RadarProductManagerConnect()

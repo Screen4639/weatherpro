@@ -1,11 +1,15 @@
 #include <scwx/qt/ui/alert_badge_widget.hpp>
 #include <scwx/qt/types/alert_types.hpp>
 #include <scwx/qt/ui/alert_dock_widget.hpp>
+#include <scwx/awips/impact_based_warnings.hpp>
 #include <scwx/common/geographic.hpp>
 
+#include <array>
 #include <vector>
 
+#include <QFont>
 #include <QFrame>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QPoint>
 #include <QPushButton>
@@ -44,8 +48,29 @@ public:
 
       auto* layout = new QVBoxLayout(popover_);
 
+      auto* headerLayout = new QHBoxLayout();
       titleLabel_ = new QLabel(QObject::tr("Active Alerts"), popover_);
-      layout->addWidget(titleLabel_);
+      QFont titleFont = titleLabel_->font();
+      titleFont.setBold(true);
+      titleLabel_->setFont(titleFont);
+      headerLayout->addWidget(titleLabel_);
+
+      countLabel_ = new QLabel(popover_);
+      countLabel_->setStyleSheet(QStringLiteral("color: palette(mid);"));
+      headerLayout->addWidget(countLabel_);
+
+      headerLayout->addStretch(1);
+
+      // Alerts are always current (unlike the radar imagery, they are not
+      // subject to the live/archive view toggle), so a static "LIVE" pill
+      // -- matching TopBarWidget's own LIVE styling -- is an accurate,
+      // not aspirational, indicator here.
+      liveLabel_ = new QLabel(QObject::tr("LIVE"), popover_);
+      liveLabel_->setStyleSheet(
+         QStringLiteral("color: #2ecc71; font-weight: bold;"));
+      headerLayout->addWidget(liveLabel_);
+
+      layout->addLayout(headerLayout);
 
       rowsContainer_ = new QWidget(popover_);
       rowsLayout_    = new QVBoxLayout(rowsContainer_);
@@ -88,6 +113,9 @@ public:
 
       self_->setVisible(count > 0);
       self_->setText(QString::number(count));
+      countLabel_->setText(
+         count == 1 ? QObject::tr("1 active") :
+                      QObject::tr("%1 active").arg(count));
 
       const awips::ibw::ThreatCategory maxCategory =
          alertDockWidget_->MaxActiveThreatCategory();
@@ -122,7 +150,7 @@ public:
       const std::vector<types::AlertSummary> summaries =
          alertDockWidget_->ActiveAlertSummaries(kMaxPopoverRows_);
 
-      for (const auto& summary : summaries)
+      auto addRow = [this](const types::AlertSummary& summary)
       {
          auto* button =
             new QPushButton(QString::fromStdString(summary.description),
@@ -141,11 +169,55 @@ public:
                              Q_EMIT self_->MoveMap(centroid.latitude_,
                                                    centroid.longitude_);
                           });
+      };
+
+      // Grouped by severity tier, most severe first -- matching the
+      // reference-app popover's categorized layout. Uses the existing
+      // per-summary threatCategory (already populated by
+      // AlertDockWidget::ActiveAlertSummaries, no new plumbing) and the
+      // existing awips::ibw::GetThreatCategoryName helper for consistent
+      // labels with the rest of the app.
+      static constexpr std::array kSeverityTiers_ {
+         awips::ibw::ThreatCategory::Catastrophic,
+         awips::ibw::ThreatCategory::Destructive,
+         awips::ibw::ThreatCategory::Considerable,
+         awips::ibw::ThreatCategory::Significant,
+         awips::ibw::ThreatCategory::Base,
+         awips::ibw::ThreatCategory::Unknown};
+
+      for (const awips::ibw::ThreatCategory tier : kSeverityTiers_)
+      {
+         bool tierHeaderAdded = false;
+
+         for (const auto& summary : summaries)
+         {
+            if (summary.threatCategory != tier)
+            {
+               continue;
+            }
+
+            if (!tierHeaderAdded)
+            {
+               auto* tierLabel = new QLabel(
+                  QString::fromStdString(
+                     awips::ibw::GetThreatCategoryName(tier))
+                     .toUpper(),
+                  rowsContainer_);
+               tierLabel->setStyleSheet(
+                  QStringLiteral("color: palette(mid); font-weight: bold;"));
+               rowsLayout_->addWidget(tierLabel);
+               tierHeaderAdded = true;
+            }
+
+            addRow(summary);
+         }
       }
 
       popover_->adjustSize();
-      popover_->move(
-         self_->mapToGlobal(QPoint(0, -popover_->sizeHint().height())));
+      // Anchored below the badge -- the badge now lives in the top bar,
+      // near the top of the window, so opening upward (the prior
+      // status-bar-anchored behavior) would push the popover off-screen.
+      popover_->move(self_->mapToGlobal(QPoint(0, self_->height())));
       popover_->show();
    }
 
@@ -154,6 +226,8 @@ public:
 
    QWidget*     popover_ {};
    QLabel*      titleLabel_ {};
+   QLabel*      countLabel_ {};
+   QLabel*      liveLabel_ {};
    QWidget*     rowsContainer_ {};
    QVBoxLayout* rowsLayout_ {};
    QPushButton* viewAllButton_ {};

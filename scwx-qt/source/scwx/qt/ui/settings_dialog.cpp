@@ -231,6 +231,7 @@ public:
    settings::SettingsInterface<bool>         antiAliasingEnabled_ {};
    settings::SettingsInterface<bool>         autoNavigateToWsr88dOnly_ {};
    settings::SettingsInterface<bool>         centerOnRadarSelection_ {};
+   settings::SettingsInterface<bool>         reduceBasemapProminence_ {};
    settings::SettingsInterface<bool>         screenCaptureOnRefresh_ {};
    settings::SettingsInterface<bool>         showMapAttribution_ {};
    settings::SettingsInterface<bool>         showMapCenter_ {};
@@ -939,6 +940,11 @@ void SettingsDialogImpl::SetupGeneralTab()
       generalSettings.screen_capture_on_refresh());
    screenCaptureOnRefresh_.SetEditWidget(
       self_->ui->screenCaptureOnRefreshCheckBox);
+
+   reduceBasemapProminence_.SetSettingsVariable(
+      generalSettings.reduce_basemap_prominence());
+   reduceBasemapProminence_.SetEditWidget(
+      self_->ui->reduceBasemapProminenceCheckBox);
 
    showMapAttribution_.SetSettingsVariable(
       generalSettings.show_map_attribution());

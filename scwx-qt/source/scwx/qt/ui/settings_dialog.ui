@@ -802,6 +802,16 @@
                 </widget>
                </item>
                <item>
+                <widget class="QCheckBox" name="reduceBasemapProminenceCheckBox">
+                 <property name="toolTip">
+                  <string>Dim minor roads, boundaries, and labels so radar data stands out. Disable if this doesn't look right for your selected map style.</string>
+                 </property>
+                 <property name="text">
+                  <string>Reduce Basemap Prominence</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
                 <widget class="QCheckBox" name="showMapAttributionCheckBox">
                  <property name="text">
                   <string>Show Map Attribution</string>

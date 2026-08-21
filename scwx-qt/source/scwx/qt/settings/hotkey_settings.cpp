@@ -69,6 +69,10 @@ static const std::unordered_map<types::Hotkey, QKeySequence> kDefaultHotkeys_ {
     QKeySequence {QKeyCombination {Qt::KeyboardModifier::ControlModifier,
                                    Qt::Key::Key_Right}}},
    {types::Hotkey::ToggleFullScreen, QKeySequence {Qt::Key::Key_F11}},
+   {types::Hotkey::ToggleFocusMode, QKeySequence {Qt::Key::Key_F10}},
+   {types::Hotkey::OpenRadarSiteSelector, QKeySequence {Qt::Key::Key_R}},
+   {types::Hotkey::OpenProductSelector, QKeySequence {Qt::Key::Key_P}},
+   {types::Hotkey::ToggleControlDock, QKeySequence {Qt::Key::Key_F9}},
    {types::Hotkey::Unknown, QKeySequence {}}};
 
 static bool IsHotkeyValid(const std::string& value);
